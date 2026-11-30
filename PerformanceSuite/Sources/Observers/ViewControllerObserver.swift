@@ -235,7 +235,8 @@ extension DispatchQueue {
     /// synchronously can never be the last one (a reference `work` hands to another queue is not covered).
     /// `work` runs in its own autorelease pool: these queues do not drain one per work item, so a reference that `work`
     /// autoreleases could otherwise be dropped on this queue after main has released ours.
-    func asyncReleasingOnMain(_ viewController: UIViewController, _ work: @escaping (UIViewController) -> Void) {
+    /// `work` is `@Sendable` so that a closure formed on main does not inherit main-actor isolation it cannot keep here.
+    func asyncReleasingOnMain(_ viewController: UIViewController, _ work: @escaping @Sendable (UIViewController) -> Void) {
         let reference = Unmanaged.passRetained(viewController)
         async {
             autoreleasepool {

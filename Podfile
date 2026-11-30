@@ -18,6 +18,14 @@ post_install do |installer|
            config.build_settings['CODE_SIGNING_ALLOWED'] = 'NO'
         end
         
+        # Match the host apps' Debug builds, which trap when a closure inheriting an actor runs elsewhere.
+        if target.name.start_with?('PerformanceSuite') then
+            target.build_configurations.each do |config|
+                next unless config.name == 'Debug'
+                config.build_settings['OTHER_SWIFT_FLAGS'] = "$(inherited) -enable-upcoming-feature DynamicActorIsolation"
+            end
+        end
+
         if target.name == 'FirebaseCrashlytics' then
             target.build_configurations.each do |config|
                 config.build_settings['OTHER_LDFLAGS'] = "-Xlinker -no_warn_duplicate_libraries #{config.build_settings['OTHER_LDFLAGS']}"

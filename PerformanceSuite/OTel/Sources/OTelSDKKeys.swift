@@ -56,7 +56,7 @@ enum OTelSDKKeys {
         OTelSemanticConventions.Attribute.renderingFreezeTimeMs,
         OTelSemanticConventions.Attribute.renderingSessionDurationMs,
         OTelSemanticConventions.Attribute.appSessionDurationMs,
-        // Auto-termination key (when set) is reserved dynamically by OTelSpanEmitter.reservedKeys(_:).
+        // Auto-termination and cancellation keys (when set) are reserved dynamically by OTelSpanEmitter.reservedKeys(_:).
     ]
 
     static let hang: Set<String> = [

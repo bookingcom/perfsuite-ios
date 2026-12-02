@@ -57,6 +57,9 @@ public final class OTelInstrumenter<Screen, Fragment> {
     ///     screen adopts is exported without a `shouldEmit` or `attributeProvider` call.
     ///   - autoTerminationAttribute: Optional `(key, value)` stamped on live spans at start for a backend
     ///     to close on unclean exit. `nil` = vendor-neutral. Embrace: `("emb.auto_termination.code", "user_abandon")`.
+    ///   - cancellationAttribute: Optional `(key, value)` stamped on every span ended as cancelled (status
+    ///     `measurement_cancelled`, or a pending screen TTI span that no screen adopted), for a backend that counts a
+    ///     span without its own error code as a success. `nil` = vendor-neutral. Embrace: `("emb.error_code", "user_abandon")`.
     ///   - now: Clock for deterministic tests.
     ///   - appStateListenerFactory: App state source for the rendering spans, which end themselves when the app resigns active.
     public init(
@@ -69,6 +72,7 @@ public final class OTelInstrumenter<Screen, Fragment> {
         attributeProvider: OTelAttributeProvider? = nil,
         shouldEmit: ((PerformanceSuiteSignalContext) -> Bool)? = nil,
         autoTerminationAttribute: (key: String, value: String)? = nil,
+        cancellationAttribute: (key: String, value: String)? = nil,
         now: @escaping () -> Date = Date.init,
         appStateListenerFactory: @escaping () -> AppStateListener = { DefaultAppStateListener() }
     ) {
@@ -83,6 +87,7 @@ public final class OTelInstrumenter<Screen, Fragment> {
             attributeProvider: attributeProvider,
             shouldEmit: shouldEmit,
             autoTerminationAttribute: autoTerminationAttribute,
+            cancellationAttribute: cancellationAttribute,
             now: now
         )
         self.emitter = emitter

@@ -67,6 +67,7 @@ final class OTelRenderingSpanContext: MeasurementHandle {
         isEnded = true
         lock.unlock()
         guard span.isRecording else { return }
+        emitter.markCancelled(span)
         span.status = .error(description: "measurement_cancelled")
         span.end()
     }

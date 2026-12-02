@@ -49,7 +49,7 @@ extension OTelInstrumenter:
             context: .screenTTI(ScreenContext(screenName: name))
         )
         guard let span else { return nil }
-        return OTelSpanContext(span: span)
+        return emitter.makeContext(span, callerReservedKeys: OTelSDKKeys.screenTTI)
     }
 
     public func screenTTIMeasurementEnded(
@@ -80,7 +80,9 @@ extension OTelInstrumenter:
             startTime: startTime,
             attributes: [:]
         )
-        return OTelSpanContext(span: span)
+        // No screen yet, so a receiver may name the screen it was for before the span ends.
+        let callerReservedKeys = OTelSDKKeys.screenTTI.subtracting([OTelSemanticConventions.Attribute.screenName])
+        return emitter.makeContext(span, callerReservedKeys: callerReservedKeys)
     }
 
     public func screenTTIPendingMeasurementAdopted(
@@ -93,6 +95,7 @@ extension OTelInstrumenter:
             return screenTTIMeasurementStarted(screen: screen)
         }
         guard emitter.adoptScreenTTISpan(ctx.span, screenName: identifierName(screen)) else { return nil }
+        ctx.callerReservedKeys = emitter.reservedKeys(OTelSDKKeys.screenTTI)
         return ctx
     }
 
@@ -109,6 +112,7 @@ extension OTelInstrumenter:
         case .notAdopted: description = status.notAdopted
         case .abandoned: description = status.abandoned
         }
+        emitter.markCancelled(ctx.span)
         ctx.span.status = .error(description: description)
         ctx.span.end(time: now())
     }
@@ -138,7 +142,7 @@ extension OTelInstrumenter:
             context: .screenRendering(ScreenContext(screenName: name))
         )
         guard let span else { return nil }
-        return OTelSpanContext(span: span)
+        return emitter.makeContext(span)
     }
 
     public func screenRenderingEnded(
@@ -178,7 +182,7 @@ extension OTelInstrumenter:
             context: .fragmentTTI(FragmentContext(fragmentName: name))
         )
         guard let span else { return nil }
-        return OTelSpanContext(span: span)
+        return emitter.makeContext(span)
     }
 
     public func fragmentTTIMeasurementEnded(
@@ -224,7 +228,7 @@ extension OTelInstrumenter:
             startTime: PerformanceMonitoring.processStartTime,
             attributes: [:]
         )
-        return OTelSpanContext(span: span)
+        return emitter.makeContext(span)
     }
 
     public func startupMeasurementEnded(
@@ -343,7 +347,7 @@ extension OTelInstrumenter:
             attributes: initialAttributes,
             autoTerminate: false
         )
-        currentHangContext = OTelSpanContext(span: span)
+        currentHangContext = emitter.makeContext(span)
         hangContextLock.unlock()
         previous?.cancel()
     }

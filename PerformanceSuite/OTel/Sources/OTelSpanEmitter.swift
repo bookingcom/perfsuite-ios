@@ -50,6 +50,9 @@ final class OTelSpanEmitter {
     /// a backend that reads it at `onStart` to end the span on an unclean exit. Reserved at the
     /// merge sites so a host `attributeProvider` can't overwrite it. `nil` = vendor-neutral default.
     private let autoTerminationAttribute: (key: String, value: String)?
+    /// Optional `(key, value)` stamped on every span ended as cancelled, so a backend that only reads its own error
+    /// code doesn't count it as a success. Reserved like `autoTerminationAttribute`. `nil` = vendor-neutral default.
+    let cancellationAttribute: (key: String, value: String)?
     // Internal so the per-signal emitters in OTelSpanEmitter+Signals.swift reach them.
     let now: () -> Date
 
@@ -61,6 +64,7 @@ final class OTelSpanEmitter {
         attributeProvider: OTelAttributeProvider? = nil,
         shouldEmit: ((PerformanceSuiteSignalContext) -> Bool)? = nil,
         autoTerminationAttribute: (key: String, value: String)? = nil,
+        cancellationAttribute: (key: String, value: String)? = nil,
         now: @escaping () -> Date = Date.init
     ) {
         self.tracerProvider = tracerProvider
@@ -70,14 +74,29 @@ final class OTelSpanEmitter {
         self.attributeProvider = attributeProvider
         self.shouldEmit = shouldEmit
         self.autoTerminationAttribute = autoTerminationAttribute
+        self.cancellationAttribute = cancellationAttribute
         self.now = now
     }
 
-    /// `base` widened with the auto-termination key (when set) so a host `attributeProvider`
-    /// can't overwrite it.
-    private func reservedKeys(_ base: Set<String>) -> Set<String> {
-        guard let key = autoTerminationAttribute?.key else { return base }
-        return base.union([key])
+    /// `base` widened with the auto-termination and cancellation keys (when set) so a host
+    /// `attributeProvider` can't overwrite them.
+    func reservedKeys(_ base: Set<String>) -> Set<String> {
+        base.union([autoTerminationAttribute?.key, cancellationAttribute?.key].compactMap { $0 })
+    }
+
+    /// The handle for a live span. `callerReservedKeys` is `nil` for a signal that takes no caller attributes.
+    func makeContext(_ span: any OpenTelemetryApi.Span, callerReservedKeys: Set<String>? = nil) -> OTelSpanContext {
+        OTelSpanContext(
+            span: span,
+            cancellationAttribute: cancellationAttribute,
+            callerReservedKeys: callerReservedKeys.map(reservedKeys)
+        )
+    }
+
+    /// Stamps `cancellationAttribute` (when set) on a span about to end as cancelled.
+    func markCancelled(_ span: any OpenTelemetryApi.Span) {
+        guard let cancellationAttribute else { return }
+        span.setAttribute(key: cancellationAttribute.key, value: .string(cancellationAttribute.value))
     }
 
     func prefixed(_ name: String) -> String {

@@ -35,7 +35,8 @@ final class OTelInstrumenterPendingScreenTTITests: XCTestCase {
         provider: MockTracerProvider,
         hostAttributes: [String: AttributeValue] = [:],
         shouldEmit: Bool = true,
-        autoTerminationAttribute: (key: String, value: String)? = nil
+        autoTerminationAttribute: (key: String, value: String)? = nil,
+        cancellationAttribute: (key: String, value: String)? = nil
     ) -> OTelInstrumenter<TestScreen, TestFragment> {
         OTelInstrumenter<TestScreen, TestFragment>(
             screenIdentifier: nil,
@@ -51,6 +52,7 @@ final class OTelInstrumenterPendingScreenTTITests: XCTestCase {
                 return shouldEmit
             },
             autoTerminationAttribute: autoTerminationAttribute,
+            cancellationAttribute: cancellationAttribute,
             now: { [unowned self] in self.pinnedNow }
         )
     }
@@ -213,6 +215,78 @@ final class OTelInstrumenterPendingScreenTTITests: XCTestCase {
         let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
         XCTAssertEqual(span.status, .error(description: "measurement_cancelled"))
         XCTAssertEqual(span.endCalls.count, 1)
+    }
+
+    // MARK: - Caller attributes and the cancellation attribute
+
+    func testCancelledPendingSpanCarriesTheCallersAttributesButNotReservedOnes() throws {
+        let provider = MockTracerProvider()
+        let instrumenter = makeInstrumenter(
+            provider: provider,
+            autoTerminationAttribute: ("emb.auto_termination.code", "user_abandon"),
+            cancellationAttribute: ("emb.error_code", "user_abandon")
+        )
+        let pending = try XCTUnwrap(instrumenter.screenTTIPendingMeasurementStarted(at: callTime) as? OTelMeasurementHandle)
+
+        pending.setAttributes([
+            "load.failure": .string("offline"),
+            "screen.name": .string("profile"),
+            "screen.tti.ms": .int(1),
+            "emb.auto_termination.code": .string("caller"),
+            "emb.error_code": .string("caller"),
+        ])
+        instrumenter.screenTTIPendingMeasurementEnded(pending, reason: .creationCancelled)
+
+        let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
+        XCTAssertEqual(span.status, .error(description: "screen_creation_cancelled"))
+        XCTAssertEqual(span.attributes["load.failure"]?.stringValue, "offline")
+        XCTAssertEqual(span.attributes["screen.name"]?.stringValue, "profile", "a pending span has no screen of its own")
+        XCTAssertNil(span.attributes["screen.tti.ms"])
+        XCTAssertEqual(span.attributes["emb.auto_termination.code"]?.stringValue, "user_abandon")
+        XCTAssertEqual(span.attributes["emb.error_code"]?.stringValue, "user_abandon")
+    }
+
+    func testAdoptedSpanKeepsItsScreenName() throws {
+        let provider = MockTracerProvider()
+        let instrumenter = makeInstrumenter(provider: provider)
+        let pending = try XCTUnwrap(instrumenter.screenTTIPendingMeasurementStarted(at: callTime))
+        let adopted = try XCTUnwrap(instrumenter.screenTTIPendingMeasurementAdopted(pending, screen: .bookingStep1) as? OTelMeasurementHandle)
+
+        adopted.setAttributes(["screen.name": .string("caller"), "screen.tti.excluded": .string("opened_from_link")])
+        adopted.cancel()
+
+        let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
+        XCTAssertEqual(span.attributes["screen.name"]?.stringValue, "book_1")
+        XCTAssertEqual(span.attributes["screen.tti.excluded"]?.stringValue, "opened_from_link")
+        XCTAssertEqual(span.status, .error(description: "measurement_cancelled"))
+    }
+
+    func testEveryPendingEndCarriesTheCancellationAttributeOnlyWhenConfigured() throws {
+        let reasons: [PendingScreenTTIEndReason] = [.creationCancelled, .superseded, .notAdopted, .abandoned]
+        for reason in reasons {
+            for cancellationAttribute in [nil, ("emb.error_code", "user_abandon")] as [(key: String, value: String)?] {
+                let provider = MockTracerProvider()
+                let instrumenter = makeInstrumenter(provider: provider, cancellationAttribute: cancellationAttribute)
+                let pending = try XCTUnwrap(instrumenter.screenTTIPendingMeasurementStarted(at: callTime))
+
+                instrumenter.screenTTIPendingMeasurementEnded(pending, reason: reason)
+
+                let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
+                XCTAssertEqual(span.attributes["emb.error_code"]?.stringValue, cancellationAttribute?.value, "\(reason)")
+            }
+        }
+    }
+
+    func testAttributesAfterTheEndAreIgnored() throws {
+        let provider = MockTracerProvider()
+        let instrumenter = makeInstrumenter(provider: provider)
+        let pending = try XCTUnwrap(instrumenter.screenTTIPendingMeasurementStarted(at: callTime) as? OTelMeasurementHandle)
+        instrumenter.screenTTIPendingMeasurementEnded(pending, reason: .creationCancelled)
+
+        pending.setAttributes(["load.failure": .string("offline")])
+
+        let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
+        XCTAssertNil(span.attributes["load.failure"])
     }
 
     // MARK: - custom_start on screens that open their own span

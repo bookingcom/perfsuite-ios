@@ -13,18 +13,6 @@ import UIKit
 final class LastScreenObserverTests: XCTestCase {
 
     func testRuntimeInfoIsSaved() {
-        checkRuntimeInfoIsSaved()
-    }
-
-    func testRuntimeInfoIsSavedWithReleaseViewControllersOnMain() {
-        PerformanceMonitoring.experiments = Experiments(releaseViewControllersOnMain: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
-        checkRuntimeInfoIsSaved()
-    }
-
-    private func checkRuntimeInfoIsSaved() {
         AppInfoHolder.resetForTests()
         let vcs = [
             UIViewController(), // ignored, UIKit
@@ -60,9 +48,7 @@ final class LastScreenObserverTests: XCTestCase {
         ])
     }
 
-    func testViewControllerIsReleasedOnMainWithReleaseViewControllersOnMain() {
-        PerformanceMonitoring.experiments = Experiments(releaseViewControllersOnMain: true)
-        addTeardownBlock { PerformanceMonitoring.experiments = Experiments() }
+    func testViewControllerIsReleasedOnMain() {
         AppInfoHolder.resetForTests()
         let queueGate = DispatchSemaphore(value: 0)
         addTeardownBlock { queueGate.signal() }

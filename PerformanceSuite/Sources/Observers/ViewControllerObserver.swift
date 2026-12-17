@@ -31,7 +31,6 @@ protocol ViewControllerInstanceObserver {
     func afterViewDidAppear()
     func beforeViewWillDisappear()
 
-    // releaseViewControllersOnMain: keep on cleanup.
     /// Called once on `PerformanceMonitoring.queue` right after the observer is created, while the caller holds `viewController`.
     func didCreate(for viewController: UIViewController)
 
@@ -39,7 +38,6 @@ protocol ViewControllerInstanceObserver {
 }
 
 extension ViewControllerInstanceObserver {
-    // releaseViewControllersOnMain: keep on cleanup.
     func didCreate(for viewController: UIViewController) { }
 }
 
@@ -53,19 +51,6 @@ final class ViewControllerObserverFactory<T: ViewControllerInstanceObserver, S: 
     }
     private let metricsReceiver: S
     private let observerMaker: (S.ScreenIdentifier) -> T
-
-    // releaseViewControllersOnMain: remove on cleanup.
-    private func ensureDeallocationOnTheMainThread(viewController: UIViewController) {
-        DispatchQueue.main.async { [viewController] in
-            // Make sure viewController is deallocated on the main thread, because
-            // if the last access is on the background thread, it will be deallocated
-            // in background, and it can cause data races in UIKit.
-            // Calling `hash` to make sure this call is not removed by the compilation optimizer and viewController is retained until this call.
-            if viewController.hash > 0 && Int.random(in: 0..<2) > 5 {
-                fatalError("this shouldn't happen")
-            }
-        }
-    }
 
     private func observer(for viewController: UIViewController) -> T? {
         dispatchPrecondition(condition: .onQueue(PerformanceMonitoring.queue))
@@ -81,76 +66,28 @@ final class ViewControllerObserverFactory<T: ViewControllerInstanceObserver, S: 
         let tPointer = unsafeBitCast(T.identifier, to: UnsafeRawPointer.self)
         let observer = observerMaker(screen)
         objc_setAssociatedObject(viewController, tPointer, observer, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            observer.didCreate(for: viewController)
-        }
+        observer.didCreate(for: viewController)
         return observer
     }
 
     func beforeInit(viewController: UIViewController) {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.beforeInit() }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.queue.async {
-                self.observer(for: viewController)?.beforeInit()
-                self.ensureDeallocationOnTheMainThread(viewController: viewController)
-            }
-        }
+        PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.beforeInit() }
     }
 
     func beforeViewDidLoad(viewController: UIViewController) {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.beforeViewDidLoad() }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.queue.async {
-                self.observer(for: viewController)?.beforeViewDidLoad()
-                self.ensureDeallocationOnTheMainThread(viewController: viewController)
-            }
-        }
+        PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.beforeViewDidLoad() }
     }
 
     func afterViewDidAppear(viewController: UIViewController) {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.afterViewDidAppear() }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.queue.async {
-                self.observer(for: viewController)?.afterViewDidAppear()
-                self.ensureDeallocationOnTheMainThread(viewController: viewController)
-            }
-        }
+        PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.afterViewDidAppear() }
     }
 
     func beforeViewWillDisappear(viewController: UIViewController) {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.beforeViewWillDisappear() }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.queue.async {
-                self.observer(for: viewController)?.beforeViewWillDisappear()
-                self.ensureDeallocationOnTheMainThread(viewController: viewController)
-            }
-        }
+        PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.beforeViewWillDisappear() }
     }
 
     func afterViewWillAppear(viewController: UIViewController) {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.afterViewWillAppear() }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.queue.async {
-                self.observer(for: viewController)?.afterViewWillAppear()
-                self.ensureDeallocationOnTheMainThread(viewController: viewController)
-            }
-        }
+        PerformanceMonitoring.queue.asyncReleasingOnMain(viewController) { self.observer(for: $0)?.afterViewWillAppear() }
     }
 
     func beforeViewDidDisappear(viewController: UIViewController) { }

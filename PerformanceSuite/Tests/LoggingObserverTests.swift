@@ -50,24 +50,15 @@ final class LoggingObserverTests: XCTestCase {
         stub.clear()
     }
 
-    func testReceiverNeverReleasesViewControllerLastWithReleaseViewControllersOnMain() {
-        enableReleaseViewControllersOnMain()
+    func testReceiverNeverReleasesViewControllerLast() {
         for callback in LoggingCallback.allCases {
             // The receiver's release is not the last one: the observer still holds the view controller after the
             // consumer block has finished, and releases it on main.
-            XCTAssertTrue(viewControllerSurvivesConsumerBlock(callback), "\(callback)")
+            checkViewControllerSurvivesConsumerBlock(callback)
         }
     }
 
-    func testReceiverReleasesViewControllerLastWithoutReleaseViewControllersOnMain() {
-        for callback in LoggingCallback.allCases {
-            // Base: the observer takes no extra retain, so the receiver releases the view controller last, on the queue.
-            XCTAssertFalse(viewControllerSurvivesConsumerBlock(callback), "\(callback)")
-        }
-    }
-
-    func testViewControllerIsNotHeldWhileQueuedWithReleaseViewControllersOnMain() {
-        enableReleaseViewControllersOnMain()
+    func testViewControllerIsNotHeldWhileQueued() {
         let receiver = ViewControllerLoadingReceiver()
         let factory = makeLoggingFactory(receiver: receiver)
         let gate = DispatchSemaphore(value: 0)
@@ -99,8 +90,7 @@ final class LoggingObserverTests: XCTestCase {
         XCTAssertEqual(receiver.loadedViewControllers, 0)
     }
 
-    func testViewControllerAutoreleasedByReceiverIsNotReleasedLastWithReleaseViewControllersOnMain() {
-        enableReleaseViewControllersOnMain()
+    func testViewControllerAutoreleasedByReceiverIsNotReleasedLast() {
         let receiver = ViewControllerLoadingReceiver()
         receiver.autoreleasesViewController = true
         let factory = makeLoggingFactory(receiver: receiver)
@@ -140,13 +130,6 @@ final class LoggingObserverTests: XCTestCase {
         XCTAssertEqual(receiver.loadedViewControllers, 1)
     }
 
-    private func enableReleaseViewControllersOnMain() {
-        PerformanceMonitoring.experiments = Experiments(releaseViewControllersOnMain: true)
-        addTeardownBlock {
-            PerformanceMonitoring.experiments = Experiments()
-        }
-    }
-
     /// Raises consumerQueue to main's QoS until it reaches the items queued so far.
     ///
     /// consumerQueue has background QoS, and main waiting on a semaphore donates no priority to it: on a loaded CI
@@ -162,9 +145,9 @@ final class LoggingObserverTests: XCTestCase {
     }
 
     /// Runs `callback` through the logging observer factory. The receiver loads the view controller from its screen
-    /// identifier, and while it holds it the test drops every other reference. Returns whether the view controller is
+    /// identifier, and while it holds it the test drops every other reference. Checks that the view controller is
     /// still alive once the consumer block has finished; it is then checked to die after main turns.
-    private func viewControllerSurvivesConsumerBlock(_ callback: LoggingCallback, file: StaticString = #filePath, line: UInt = #line) -> Bool {
+    private func checkViewControllerSurvivesConsumerBlock(_ callback: LoggingCallback, file: StaticString = #filePath, line: UInt = #line) {
         let receiver = ViewControllerLoadingReceiver()
         let factory = makeLoggingFactory(receiver: receiver)
         let loaded = DispatchSemaphore(value: 0)
@@ -194,12 +177,11 @@ final class LoggingObserverTests: XCTestCase {
 
         dropped.signal()
         PerformanceMonitoring.consumerQueue.sync { }
-        let survived = autoreleasepool { weakViewController != nil }
+        XCTAssertTrue(autoreleasepool { weakViewController != nil }, "\(callback)", file: file, line: line)
 
         waitUntilDeallocated({ weakViewController == nil }, file: file, line: line)
         XCTAssertEqual(receiver.methods, [callback.receiverMethod], file: file, line: line)
         XCTAssertEqual(receiver.loadedViewControllers, 1, file: file, line: line)
-        return survived
     }
 
     /// Runs main until the releases queued on it so far have run, then polls for the deallocation.

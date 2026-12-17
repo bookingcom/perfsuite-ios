@@ -43,16 +43,13 @@ final class LoggingObserver<V: ViewControllerLoggingReceiver>: ViewControllerIns
     private let screen: V.ScreenIdentifier
     private let receiver: V
 
-    // releaseViewControllersOnMain: keep on cleanup.
     /// Set once on `PerformanceMonitoring.queue`, before this observer queues anything, and read on `consumerQueue`.
     private weak var viewController: UIViewController?
 
-    // releaseViewControllersOnMain: keep on cleanup.
     func didCreate(for viewController: UIViewController) {
         self.viewController = viewController
     }
 
-    // releaseViewControllersOnMain: keep on cleanup.
     /// Calls the receiver on `consumerQueue` so that references it drops synchronously can never be the last one.
     ///
     /// A receiver may load the view controller from its screen identifier and drop it last on `consumerQueue`. UIKit
@@ -78,7 +75,6 @@ final class LoggingObserver<V: ViewControllerLoggingReceiver>: ViewControllerIns
         }
     }
 
-    // releaseViewControllersOnMain: keep on cleanup.
     /// Returns the only reference this observer keeps: the strong local from the weak load ends with this call.
     /// `@inline(never)` keeps that boundary: inlined, the strong local could live past `DispatchQueue.main.async`
     /// and be released on `consumerQueue` after main has released the returned reference.
@@ -91,63 +87,23 @@ final class LoggingObserver<V: ViewControllerLoggingReceiver>: ViewControllerIns
     }
 
     func beforeInit() {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            asyncCallingReceiver { $0.onInit(screen: $1) }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.consumerQueue.async {
-                self.receiver.onInit(screen: self.screen)
-            }
-        }
+        asyncCallingReceiver { $0.onInit(screen: $1) }
     }
 
     func beforeViewDidLoad() {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            asyncCallingReceiver { $0.onViewDidLoad(screen: $1) }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.consumerQueue.async {
-                self.receiver.onViewDidLoad(screen: self.screen)
-            }
-        }
+        asyncCallingReceiver { $0.onViewDidLoad(screen: $1) }
     }
 
     func afterViewWillAppear() {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            asyncCallingReceiver { $0.onViewWillAppear(screen: $1) }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.consumerQueue.async {
-                self.receiver.onViewWillAppear(screen: self.screen)
-            }
-        }
+        asyncCallingReceiver { $0.onViewWillAppear(screen: $1) }
     }
 
     func afterViewDidAppear() {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            asyncCallingReceiver { $0.onViewDidAppear(screen: $1) }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.consumerQueue.async {
-                self.receiver.onViewDidAppear(screen: self.screen)
-            }
-        }
+        asyncCallingReceiver { $0.onViewDidAppear(screen: $1) }
     }
 
     func beforeViewWillDisappear() {
-        if PerformanceMonitoring.experiments.releaseViewControllersOnMain {
-            // releaseViewControllersOnMain: variant implementation; keep on cleanup.
-            asyncCallingReceiver { $0.onViewWillDisappear(screen: $1) }
-        } else {
-            // releaseViewControllersOnMain: base implementation; remove on cleanup.
-            PerformanceMonitoring.consumerQueue.async {
-                self.receiver.onViewWillDisappear(screen: self.screen)
-            }
-        }
+        asyncCallingReceiver { $0.onViewWillDisappear(screen: $1) }
     }
 
     static var identifier: AnyObject {

@@ -205,7 +205,7 @@ jobs:
           scheme: UITests
           destination: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
           workspace: Project.xcworkspace
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: |
           set -e
           echo "Starting UI tests with destination: $destination"

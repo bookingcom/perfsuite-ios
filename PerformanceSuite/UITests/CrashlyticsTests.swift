@@ -24,6 +24,7 @@ final class CrashlyticsTests: BaseTests {
 
     func testCrash_Foreground_IsReportedAsCrash() {
         launchClean(inBackground: false)
+        expectIntentionalCrash()
         triggerAndBackground("Crash", inBackground: false)
         waitForTimeout(2)  // crash happens
         relaunch()
@@ -33,6 +34,7 @@ final class CrashlyticsTests: BaseTests {
 
     func testCrash_Background_IsReportedAsCrash() {
         launchClean(inBackground: true)
+        expectIntentionalCrash()
         triggerAndBackground("Crash", inBackground: true)
         waitForTimeout(6)  // delayed crash happens while backgrounded
         relaunch()
@@ -102,6 +104,13 @@ final class CrashlyticsTests: BaseTests {
     }
 
     // MARK: - Helpers
+
+    private func expectIntentionalCrash() {
+        // Xcode 27 can also report the deliberate target crash during XCTest teardown.
+        XCTExpectFailure("The test deliberately crashes the app before verifying the next launch", strict: false) { issue in
+            issue.compactDescription.contains("crashed in Swift runtime failure: Division by zero")
+        }
+    }
 
     private func env(clearStorage: Bool, inBackground: Bool, hangsAsNonFatals: Bool) -> [String: String] {
         var env = [inTestsKey: "1", crashlyticsKey: "1"]

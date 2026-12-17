@@ -164,6 +164,23 @@ class AppDelegate: NSObject, UIApplicationDelegate {
 @objc(PerformanceAppSceneDelegate)
 final class PerformanceAppSceneDelegate: UIResponder, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard !simulatesStartupHang else { return }
+        setupWindow(in: scene)
+    }
+
+    func sceneDidBecomeActive(_ scene: UIScene) {
+        guard simulatesStartupHang else { return }
+        // Let the app become active so hang monitoring can start before root controller setup blocks main.
+        DispatchQueue.main.async {
+            self.setupWindow(in: scene)
+        }
+    }
+
+    private var simulatesStartupHang: Bool {
+        ProcessInfo.processInfo.environment[startupFatalHangKey] != nil
+    }
+
+    private func setupWindow(in scene: UIScene) {
         guard let windowScene = scene as? UIWindowScene,
               let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
         appDelegate.setupWindow(in: windowScene)

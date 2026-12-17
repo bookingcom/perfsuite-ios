@@ -32,6 +32,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             startWithCustomCrashInterceptor(metricsConsumer: metricsConsumer)
         }
 
+        if Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") == nil {
+            setupWindow(in: nil)
+        }
+        return true
+    }
+
+    func setupWindow(in scene: UIWindowScene?) {
         if startupBackgroundEnabled {
             // Defer the whole UI setup so the first `viewDidAppear` happens a few seconds after
             // launch. Using `asyncAfter` (not a blocking sleep) keeps the run loop free, so a
@@ -39,19 +46,18 @@ class AppDelegate: NSObject, UIApplicationDelegate {
             // actually processed before startup finishes — exercising the background-during-startup
             // drop path deterministically.
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
-                self.setupWindow()
+                self.installWindow(in: scene)
             }
         } else {
-            setupWindow()
+            installWindow(in: scene)
         }
-        return true
     }
 
-    private func setupWindow() {
+    private func installWindow(in scene: UIWindowScene?) {
         let tc = UITabBarController()
         tc.viewControllers = [makeMenuController(), makeRenderingController()] + makeTabs()
 
-        let window = UIWindow(frame: UIScreen.main.bounds)
+        let window = scene.map { UIWindow(windowScene: $0) } ?? UIWindow(frame: UIScreen.main.bounds)
         window.rootViewController = tc
         window.makeKeyAndVisible()
         window.backgroundColor = .red
@@ -153,4 +159,13 @@ class AppDelegate: NSObject, UIApplicationDelegate {
     }
 
     var window: UIWindow?
+}
+
+@objc(PerformanceAppSceneDelegate)
+final class PerformanceAppSceneDelegate: UIResponder, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        guard let windowScene = scene as? UIWindowScene,
+              let appDelegate = UIApplication.shared.delegate as? AppDelegate else { return }
+        appDelegate.setupWindow(in: windowScene)
+    }
 }

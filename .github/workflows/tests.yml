@@ -9,12 +9,12 @@ on:
       - '*'
 jobs:
   swiftpm-build:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Set Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: 26.0
+          xcode-version: 27.2
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -54,9 +54,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-deriveddata-spm-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-spm-${{ hashFiles('Podfile.lock') }}
           restore-keys: |
-            ${{ runner.os }}-deriveddata-spm-
+            ${{ runner.os }}-xcode27.2-deriveddata-spm-
 
       - name: Compile
         run: |
@@ -70,7 +70,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-deriveddata-spm-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-spm-${{ hashFiles('Podfile.lock') }}
 
       # restore removed files just in case it is needed for the further steps
       - name: Restore workspace
@@ -78,12 +78,12 @@ jobs:
           git checkout -- Project.xcodeproj
           git checkout -- Project.xcworkspace
   unit-tests:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Set Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: 26.0
+          xcode-version: 27.2
       - name: Checkout
         uses: actions/checkout@v4
 
@@ -108,14 +108,14 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-deriveddata-unit-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-unit-${{ hashFiles('Podfile.lock') }}
           restore-keys: |
-            ${{ runner.os }}-deriveddata-unit-
+            ${{ runner.os }}-xcode27.2-deriveddata-unit-
 
       - name: Run Unit Tests
         env:
           scheme: UnitTests
-          destination: platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
+          destination: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
           workspace: Project.xcworkspace
         timeout-minutes: 30
         run: |
@@ -130,7 +130,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-deriveddata-unit-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-unit-${{ hashFiles('Podfile.lock') }}
 
       - name: Upload Unit Test Results
         uses: actions/upload-artifact@v4
@@ -165,12 +165,12 @@ jobs:
           path: cobertura.xml
 
   ui-tests:
-    runs-on: macos-26
+    runs-on: xcode-27
     steps:
       - name: Set Xcode version
         uses: maxim-lobanov/setup-xcode@v1
         with:
-          xcode-version: 26.0
+          xcode-version: 27.2
 
       - name: Checkout
         uses: actions/checkout@v4
@@ -196,14 +196,14 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-deriveddata-ui-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-ui-${{ hashFiles('Podfile.lock') }}
           restore-keys: |
-            ${{ runner.os }}-deriveddata-ui-
+            ${{ runner.os }}-xcode27.2-deriveddata-ui-
 
       - name: Run UI Tests
         env:
           scheme: UITests
-          destination: platform=iOS Simulator,name=iPhone 17 Pro,OS=latest
+          destination: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
           workspace: Project.xcworkspace
         timeout-minutes: 30
         run: |
@@ -218,7 +218,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-deriveddata-ui-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-ui-${{ hashFiles('Podfile.lock') }}
 
       - name: Upload UI Test Results
         uses: actions/upload-artifact@v4

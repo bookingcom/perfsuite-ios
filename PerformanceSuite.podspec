@@ -46,7 +46,7 @@ Pod::Spec.new do |s|
 
   # CocoaPods' generated unit test host does not provide a scene delegate.
   s.app_spec 'UnitTestHost' do |app_spec|
-    app_spec.source_files = 'PerformanceSuite/UnitTestHost/main.m'
+    app_spec.source_files = 'PerformanceSuite/UnitTestHost/main.swift'
     app_spec.info_plist = {
       'UIApplicationSceneManifest' => {
         'UISceneConfigurations' => {

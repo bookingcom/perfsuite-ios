@@ -125,18 +125,12 @@ public protocol RenderingMetricsReceiver<ScreenIdentifier>: ScreenMetricsReceive
 /// captured synchronously at `viewDidAppear` before the queue hop, for a precise measurement start time.
 /// Requires iOS 16.
 public protocol LiveRenderingMetricsReceiver<ScreenIdentifier>: RenderingMetricsReceiver {
-    func screenRenderingStarted(
-        screen: ScreenIdentifier,
-        sessionStarted: Date
-    ) -> (any MeasurementHandle)?
     func screenRenderingEnded(
         metrics: RenderingMetrics,
         screen: ScreenIdentifier,
         context: (any MeasurementHandle)?
     )
-    // fixFatalHangOnResignActive: keep on cleanup, replacing `screenRenderingStarted(screen:sessionStarted:)`.
-    /// Like `screenRenderingStarted(screen:sessionStarted:)`, with the measurement's metrics so far, used with
-    /// `Experiments.fixFatalHangOnResignActive` enabled.
+    /// Starts a measurement with access to its metrics as they accumulate.
     func screenRenderingStarted(
         screen: ScreenIdentifier,
         sessionStarted: Date,

@@ -42,13 +42,6 @@ public final class MultiRenderingMetricsReceiver<Screen>: LiveRenderingMetricsRe
         }
     }
 
-    public func screenRenderingStarted(
-        screen: Screen,
-        sessionStarted: Date
-    ) -> (any MeasurementHandle)? {
-        liveReceiver?.screenRenderingStarted(screen: screen, sessionStarted: sessionStarted)
-    }
-
     public func screenRenderingEnded(
         metrics: RenderingMetrics,
         screen: Screen,

@@ -79,7 +79,6 @@ final class MultiAppRenderingMetricsReceiverTests: XCTestCase {
             var startedDates: [Date] = []
             var sessionEndedCount = 0
             func appRenderingMetricsReceived(metrics: RenderingMetrics) { received.append(metrics) }
-            func appRenderingSessionStarted(at startedAt: Date) { startedDates.append(startedAt) }
             func appRenderingSessionEnded() { sessionEndedCount += 1 }
             func appRenderingSessionStarted(at startedAt: Date, liveMetrics: LiveRenderingMetrics) {
                 startedDates.append(startedAt)
@@ -92,7 +91,7 @@ final class MultiAppRenderingMetricsReceiverTests: XCTestCase {
 
         let startedAt = Date(timeIntervalSince1970: 1_700_000_000)
         let metrics = makeMetrics()
-        multi.appRenderingSessionStarted(at: startedAt)
+        multi.appRenderingSessionStarted(at: startedAt, liveMetrics: LiveRenderingMetrics(.zero))
         multi.appRenderingMetricsReceived(metrics: metrics)
         multi.appRenderingSessionEnded()
 

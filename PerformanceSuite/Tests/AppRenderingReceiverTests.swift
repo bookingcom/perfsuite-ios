@@ -180,29 +180,7 @@ class AppRenderingReceiverTests: XCTestCase {
         _ = receiver
     }
 
-    // fixFatalHangOnResignActive: base behavior; remove on cleanup.
-    func testWillResignActiveEndsSessionSynchronously() {
-        let metricsReceiver = LiveAppRenderingMetricsReceiverStub()
-        let framesMeter = FramesMeterStub()
-        let receiver = AppRenderingReporter(
-            metricsReceiver: metricsReceiver, framesMeter: framesMeter, sendingThrottleInterval: throttleInterval)
-
-        // willResignActive fires before the backend's didEnterBackground session-end, so the live
-        // session must end *synchronously* within the notification turn to win that race — no wait.
-        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
-
-        XCTAssertEqual(
-            metricsReceiver.endedCount, 1,
-            "willResignActive must end the live session synchronously so it beats the backend session-end")
-        _ = receiver
-    }
-
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testWillResignActiveDoesNotDeadlockWhenConsumerQueueWaitsForMain() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let metricsReceiver = LiveAppRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
         let receiver = AppRenderingReporter(
@@ -214,12 +192,7 @@ class AppRenderingReceiverTests: XCTestCase {
         _ = receiver
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testLiveMetricsHaveTheSessionMetricsSoFar() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let metricsReceiver = LiveAppRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
         let receiver = AppRenderingReporter(
@@ -235,12 +208,7 @@ class AppRenderingReceiverTests: XCTestCase {
         _ = receiver
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testSessionEndIsDeliveredBeforeTheNextSessionStart() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let metricsReceiver = LiveAppRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
         let receiver = AppRenderingReporter(
@@ -256,13 +224,10 @@ class AppRenderingReceiverTests: XCTestCase {
         _ = receiver
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testSessionEndOnResignIsDeliveredAfterTheMainTurn() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
         // A real monitoring queue rather than main, to tell a delivery through it from one after the main turn.
         PerformanceMonitoring.changeQueueForTests(DispatchQueue(label: "monitoring_queue_for_tests", qos: .userInteractive))
         defer {
-            PerformanceMonitoring.experiments = Experiments()
             PerformanceMonitoring.changeQueueForTests(DispatchQueue.main)
         }
         let metricsReceiver = LiveAppRenderingMetricsReceiverStub()
@@ -291,13 +256,12 @@ class AppRenderingReceiverTests: XCTestCase {
             metricsReceiver: metricsReceiver, framesMeter: framesMeter, sendingThrottleInterval: throttleInterval)
 
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        PerformanceMonitoring.consumerQueue.sync {}
+        drainQueuesAfterMainTurn()
 
         XCTAssertEqual(metricsReceiver.startedCount, 1, "didBecomeActive must start a new live session")
         _ = receiver
     }
 
-    // fixFatalHangOnResignActive: base behavior; on cleanup, let the main queue run before checking the counts.
     func testBackgroundCycleEndsThenRestarts() {
         let metricsReceiver = LiveAppRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
@@ -305,10 +269,10 @@ class AppRenderingReceiverTests: XCTestCase {
             metricsReceiver: metricsReceiver, framesMeter: framesMeter, sendingThrottleInterval: throttleInterval)
 
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        PerformanceMonitoring.consumerQueue.sync {}
+        drainQueuesAfterMainTurn()
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        PerformanceMonitoring.consumerQueue.sync {}
+        drainQueuesAfterMainTurn()
 
         XCTAssertEqual(metricsReceiver.startedCount, 2, "each foreground entry starts a fresh session")
         XCTAssertEqual(metricsReceiver.endedCount, 1, "willResignActive ended the first session")
@@ -344,16 +308,13 @@ final class LiveAppRenderingMetricsReceiverStub: LiveAppRenderingMetricsReceiver
     func appRenderingMetricsReceived(metrics: RenderingMetrics) {
         appRenderingMetrics = metrics
     }
-    func appRenderingSessionStarted(at startedAt: Date) {
-        startedCount += 1
-        sessionEvents.append("started")
-    }
     func appRenderingSessionEnded() {
         endedCount += 1
         sessionEvents.append("ended")
     }
     func appRenderingSessionStarted(at startedAt: Date, liveMetrics: LiveRenderingMetrics) {
         self.liveMetrics = liveMetrics
-        appRenderingSessionStarted(at: startedAt)
+        startedCount += 1
+        sessionEvents.append("started")
     }
 }

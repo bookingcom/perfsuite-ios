@@ -134,7 +134,10 @@ final class OTelInstrumenterTests: XCTestCase {
         let provider = MockTracerProvider()
         let instrumenter = makeInstrumenter(provider: provider)
 
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(renderingMetrics(sessionMs: 2_000))
+        )
         instrumenter.appRenderingMetricsReceived(metrics: renderingMetrics(sessionMs: 2_000))
         instrumenter.appRenderingSessionEnded()
 
@@ -274,7 +277,10 @@ final class OTelInstrumenterTests: XCTestCase {
         let instrumenter = makeInstrumenter(provider: provider)
 
         _ = instrumenter.startupMeasurementStarted()
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(renderingMetrics())
+        )
         instrumenter.appRenderingMetricsReceived(metrics: renderingMetrics())
         instrumenter.appRenderingSessionEnded()
 
@@ -499,7 +505,8 @@ final class OTelInstrumenterTests: XCTestCase {
 
         let context = instrumenter.screenRenderingStarted(
             screen: .homescreen,
-            sessionStarted: viewDidAppearAt
+            sessionStarted: viewDidAppearAt,
+            liveMetrics: LiveRenderingMetrics(.zero)
         )
 
         XCTAssertNotNil(context)
@@ -515,12 +522,14 @@ final class OTelInstrumenterTests: XCTestCase {
         let provider = MockTracerProvider()
         let instrumenter = makeInstrumenter(provider: provider)
 
+        let metrics = renderingMetrics(sessionMs: 4_000)
         let context = instrumenter.screenRenderingStarted(
             screen: .homescreen,
-            sessionStarted: Date(timeIntervalSince1970: 1_700_000_000)
+            sessionStarted: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(metrics)
         )
         instrumenter.screenRenderingEnded(
-            metrics: renderingMetrics(sessionMs: 4_000),
+            metrics: metrics,
             screen: .homescreen,
             context: context
         )
@@ -531,12 +540,7 @@ final class OTelInstrumenterTests: XCTestCase {
         XCTAssertEqual(span.attributes["rendering.session_duration.ms"]?.intValue, 4_000)
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testRenderingSpansEndThemselvesOnResignActiveWithLatestMetrics() throws {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let provider = MockTracerProvider()
         let appStateListeners = AppStateListenerSpies()
         let instrumenter = makeInstrumenter(provider: provider, appStateListeners: appStateListeners)
@@ -569,12 +573,7 @@ final class OTelInstrumenterTests: XCTestCase {
         XCTAssertEqual(appSpan.endCalls.count, 1)
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testCancelledRenderingSpanCarriesTheCancellationAttribute() throws {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let provider = MockTracerProvider()
         let instrumenter = makeInstrumenter(provider: provider, cancellationAttribute: ("emb.error_code", "user_abandon"))
         let context = try XCTUnwrap(instrumenter.screenRenderingStarted(
@@ -588,19 +587,6 @@ final class OTelInstrumenterTests: XCTestCase {
         let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
         XCTAssertEqual(span.status, .error(description: "measurement_cancelled"))
         XCTAssertEqual(span.attributes["emb.error_code"]?.stringValue, "user_abandon")
-    }
-
-    // fixFatalHangOnResignActive: base behavior; remove on cleanup.
-    func testRenderingSpansStayOpenOnResignActiveWithoutExperiment() throws {
-        let provider = MockTracerProvider()
-        let appStateListeners = AppStateListenerSpies()
-        let instrumenter = makeInstrumenter(provider: provider, appStateListeners: appStateListeners)
-        _ = instrumenter.screenRenderingStarted(screen: .homescreen, sessionStarted: Date(timeIntervalSince1970: 1_699_999_000))
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_699_999_000))
-
-        appStateListeners.resignActive()
-
-        XCTAssertTrue(provider.tracer.builders.allSatisfy { $0.startedSpan?.ended == false })
     }
 
     // MARK: - Live spans: Fragment TTI

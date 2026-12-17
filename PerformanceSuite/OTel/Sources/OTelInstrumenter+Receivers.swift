@@ -121,10 +121,10 @@ extension OTelInstrumenter:
 
     public func renderingMetricsReceived(metrics: RenderingMetrics, screen: Screen) {}
 
-    // fixFatalHangOnResignActive: base implementation; remove on cleanup.
     public func screenRenderingStarted(
         screen: Screen,
-        sessionStarted: Date
+        sessionStarted: Date,
+        liveMetrics: LiveRenderingMetrics
     ) -> (any MeasurementHandle)? {
         let name = identifierName(screen)
         let attrs = OTelSemanticConventions.Attribute.self
@@ -142,7 +142,8 @@ extension OTelInstrumenter:
             context: .screenRendering(ScreenContext(screenName: name))
         )
         guard let span else { return nil }
-        return emitter.makeContext(span)
+        return OTelRenderingSpanContext(
+            span: span, emitter: emitter, now: now, liveMetrics: liveMetrics, appStateListener: appStateListenerFactory())
     }
 
     public func screenRenderingEnded(
@@ -150,16 +151,8 @@ extension OTelInstrumenter:
         screen: Screen,
         context: (any MeasurementHandle)?
     ) {
-        if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-            // fixFatalHangOnResignActive: variant implementation; keep on cleanup.
-            // No-op if the span already ended itself on willResignActive.
-            (context as? OTelRenderingSpanContext)?.end()
-        } else {
-            // fixFatalHangOnResignActive: base implementation; remove on cleanup.
-            guard let ctx = context as? OTelSpanContext else { return }
-            emitter.applyRenderingAttributes(span: ctx.span, metrics: metrics)
-            ctx.span.end(time: now())
-        }
+        // No-op if the span already ended itself on willResignActive.
+        (context as? OTelRenderingSpanContext)?.end()
     }
 
     // MARK: - FragmentTTIMetricsReceiver
@@ -204,12 +197,11 @@ extension OTelInstrumenter:
     // MARK: - AppRenderingMetricsReceiver
 
     public func appRenderingMetricsReceived(metrics: RenderingMetrics) {
-        appRenderingAccumulator.appRenderingMetricsReceived(metrics: metrics)
+        appRenderingAccumulator.updateSpanAttributes()
     }
 
-    // fixFatalHangOnResignActive: base implementation; remove on cleanup.
-    public func appRenderingSessionStarted(at startedAt: Date) {
-        appRenderingAccumulator.appRenderingSessionStarted(at: startedAt)
+    public func appRenderingSessionStarted(at startedAt: Date, liveMetrics: LiveRenderingMetrics) {
+        appRenderingAccumulator.appRenderingSessionStarted(at: startedAt, liveMetrics: liveMetrics)
     }
 
     public func appRenderingSessionEnded() {

@@ -29,15 +29,11 @@ public protocol AppRenderingMetricsReceiver: AnyObject {
 /// Opt-in live-measurement variant of ``AppRenderingMetricsReceiver``. The reporter drives the whole
 /// per-foreground-session lifecycle on `PerformanceMonitoring.consumerQueue` — start, chunks, end —
 /// so start/end stay FIFO-ordered (a fast background→foreground can't open a new session before the
-/// previous one closes). Callbacks must not block main or `PerformanceMonitoring.queue` (`willTerminate`
-/// delivers synchronously). No associated type → no iOS-16 requirement.
+/// previous one closes). A receiver can use the live metrics to close its session during willResignActive.
 public protocol LiveAppRenderingMetricsReceiver: AppRenderingMetricsReceiver {
-    func appRenderingSessionStarted(at startedAt: Date)
-    func appRenderingSessionEnded()
-    // fixFatalHangOnResignActive: keep on cleanup, replacing `appRenderingSessionStarted(at:)`.
-    /// Like `appRenderingSessionStarted(at:)`, with the session's metrics so far, used with
-    /// `Experiments.fixFatalHangOnResignActive` enabled.
+    /// Starts a session with access to its metrics as they accumulate.
     func appRenderingSessionStarted(at startedAt: Date, liveMetrics: LiveRenderingMetrics)
+    func appRenderingSessionEnded()
 }
 
 
@@ -53,19 +49,13 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
             framesMeter.subscribe(receiver: self)
         }
 
-        // The reporter drives the live receiver's whole session lifecycle (start/chunks/end) on
-        // consumerQueue, so the receiver registers no UIApplication observers itself — keeping start
-        // and end FIFO-ordered on one serial queue.
+        // Deliver lifecycle callbacks in order on consumerQueue.
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(appDidBecomeActive),
             name: UIApplication.didBecomeActiveNotification,
             object: nil
         )
-        // Ends the live span on willResignActive — which fires BEFORE didEnterBackground, hence
-        // before Embrace's didEnterBackground-driven SessionController.endSession() →
-        // autoTerminateSpans(). Ending synchronously here lets our clean end win that race so the
-        // span ships Status.unset + real duration instead of being auto-terminated (user_abandon).
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(appWillResignActive),
@@ -96,7 +86,7 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
     private let framesMeter: FramesMeter
     private var metrics = RenderingMetrics.zero
     private var scheduledSending: DispatchWorkItem?
-    /// The session's metrics so far, with `Experiments.fixFatalHangOnResignActive` enabled.
+    /// The session's metrics so far, shared with the live receiver.
     /// Set/read only on PerformanceMonitoring.queue.
     private var liveMetrics: LiveRenderingMetrics?
     private let sendingThrottleInterval: TimeInterval
@@ -105,11 +95,8 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
         dispatchPrecondition(condition: .onQueue(PerformanceMonitoring.queue))
         let currentMetrics = RenderingMetrics.metrics(frameDuration: frameDuration, refreshRateDuration: refreshRateDuration)
         self.metrics = self.metrics + currentMetrics
-        if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-            // fixFatalHangOnResignActive: keep on cleanup, without the flag check.
-            if let liveMetrics {
-                liveMetrics.update(liveMetrics.current + currentMetrics)
-            }
+        if let liveMetrics {
+            liveMetrics.update(liveMetrics.current + currentMetrics)
         }
         guard currentMetrics.droppedFrames > 0 else {
             return
@@ -131,50 +118,22 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
         }
     }
 
-    /// Drains the pending throttled chunk, then signals session-end (FIFO on serial consumerQueue:
-    /// queued chunks → drain chunk → end). `synchronously` is `true` for `willResignActive` and
-    /// `willTerminate`, so the end finishes within that notification turn; `didEnterBackground` is async.
-    /// A finalize that misses suspension is covered by the caller-injected auto-termination attribute.
-    /// With `Experiments.fixFatalHangOnResignActive` nothing waits: `consumerQueue` runs receiver code,
-    /// which may wait for main. The end starts after the current main turn, so a receiver ending its session
-    /// itself in `AppStateListener.willChange` on main always does it first.
-    private func drainAndEndSession(synchronously: Bool, completion: (() -> Void)? = nil) {
-        if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-            // fixFatalHangOnResignActive: variant implementation; keep on cleanup.
-            DispatchQueue.main.async {
-                PerformanceMonitoring.queue.async {
-                    self.liveMetrics = nil
-                    self.scheduledSending?.cancel()
-                    self.scheduledSending = nil
-                    let metrics = self.metrics
-                    self.metrics = .zero
-                    PerformanceMonitoring.consumerQueue.async {
-                        if metrics != .zero {
-                            self.metricsReceiver.appRenderingMetricsReceived(metrics: metrics)
-                        }
-                        (self.metricsReceiver as? LiveAppRenderingMetricsReceiver)?.appRenderingSessionEnded()
-                        completion?()
-                    }
-                }
-            }
-        } else {
-            // fixFatalHangOnResignActive: base implementation; remove on cleanup, with the `synchronously` parameter.
-            PerformanceMonitoring.runOnQueue {
+    /// Delivers pending metrics and then the end callback on consumerQueue. Starting after the current
+    /// main turn gives receivers a chance to end their session in `AppStateListener.willChange`.
+    private func drainAndEndSession(completion: (() -> Void)? = nil) {
+        DispatchQueue.main.async {
+            PerformanceMonitoring.queue.async {
+                self.liveMetrics = nil
                 self.scheduledSending?.cancel()
                 self.scheduledSending = nil
                 let metrics = self.metrics
                 self.metrics = .zero
-                let deliver = {
+                PerformanceMonitoring.consumerQueue.async {
                     if metrics != .zero {
                         self.metricsReceiver.appRenderingMetricsReceived(metrics: metrics)
                     }
                     (self.metricsReceiver as? LiveAppRenderingMetricsReceiver)?.appRenderingSessionEnded()
                     completion?()
-                }
-                if synchronously {
-                    PerformanceMonitoring.consumerQueue.sync(execute: deliver)
-                } else {
-                    PerformanceMonitoring.consumerQueue.async(execute: deliver)
                 }
             }
         }
@@ -183,34 +142,21 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
     @objc private func appDidBecomeActive() {
         // Capture start on main; deliver on consumerQueue so it's FIFO-ordered after a prior session's close.
         let startedAt = Date()
-        if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-            // fixFatalHangOnResignActive: variant implementation; keep on cleanup.
-            // Session ends are queued through main and `queue` too, so this stays behind the previous session's end.
-            DispatchQueue.main.async {
-                PerformanceMonitoring.queue.async {
-                    let liveMetrics = LiveRenderingMetrics(.zero)
-                    self.liveMetrics = liveMetrics
-                    PerformanceMonitoring.consumerQueue.async {
-                        (self.metricsReceiver as? LiveAppRenderingMetricsReceiver)?.appRenderingSessionStarted(
-                            at: startedAt, liveMetrics: liveMetrics)
-                    }
+        // Session ends are queued through main and `queue` too, so this stays behind the previous session's end.
+        DispatchQueue.main.async {
+            PerformanceMonitoring.queue.async {
+                let liveMetrics = LiveRenderingMetrics(.zero)
+                self.liveMetrics = liveMetrics
+                PerformanceMonitoring.consumerQueue.async {
+                    (self.metricsReceiver as? LiveAppRenderingMetricsReceiver)?.appRenderingSessionStarted(
+                        at: startedAt, liveMetrics: liveMetrics)
                 }
-            }
-        } else {
-            // fixFatalHangOnResignActive: base implementation; remove on cleanup.
-            PerformanceMonitoring.consumerQueue.async {
-                (self.metricsReceiver as? LiveAppRenderingMetricsReceiver)?.appRenderingSessionStarted(at: startedAt)
             }
         }
     }
 
     @objc private func appWillResignActive() {
-        // Synchronous end so it completes within this notification turn — before Embrace ends the
-        // session on didEnterBackground. Idempotent: if the app merely resigns active for a transient
-        // interruption (Control Center / notification / call) and returns without backgrounding, the
-        // next didBecomeActive starts a fresh session span. The auto-termination attribute remains the
-        // safety net for unclean exits where willResignActive never fires (jetsam/OOM/crash while active).
-        drainAndEndSession(synchronously: true)
+        drainAndEndSession()
     }
 
     @objc private func appDidEnterBackground() {
@@ -231,7 +177,7 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
                 backgroundTask = .invalid
             }
         }
-        drainAndEndSession(synchronously: false) {
+        drainAndEndSession {
             if backgroundTask != .invalid {
                 application.endBackgroundTask(backgroundTask)
                 backgroundTask = .invalid
@@ -240,6 +186,6 @@ final class AppRenderingReporter: FramesMeterReceiver, AppMetricsReporter {
     }
 
     @objc private func appWillTerminate() {
-        drainAndEndSession(synchronously: true)
+        drainAndEndSession()
     }
 }

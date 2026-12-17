@@ -108,7 +108,7 @@ final class MultiRenderingMetricsReceiverTests: XCTestCase {
         )
         let anchor = Date(timeIntervalSince1970: 1_700_000_000)
 
-        let context = multi.screenRenderingStarted(screen: "y", sessionStarted: anchor)
+        let context = multi.screenRenderingStarted(screen: "y", sessionStarted: anchor, liveMetrics: LiveRenderingMetrics(.zero))
         XCTAssertNotNil(context)
         multi.screenRenderingEnded(metrics: makeMetrics(), screen: "y", context: context)
 
@@ -130,14 +130,14 @@ final class MultiRenderingMetricsReceiverTests: XCTestCase {
         let anchor = Date(timeIntervalSince1970: 1_700_000_000)
 
         // Empty session (no frames): only the live child should be finalised.
-        let context = multi.screenRenderingStarted(screen: "y", sessionStarted: anchor)
+        let context = multi.screenRenderingStarted(screen: "y", sessionStarted: anchor, liveMetrics: LiveRenderingMetrics(.zero))
         multi.screenRenderingEnded(metrics: .zero(sessionStarted: anchor), screen: "y", context: context)
 
         XCTAssertEqual(live.endedContexts.count, 1, "Live child finalises its measurement on the empty session")
         XCTAssertTrue(legacy.received.isEmpty, "Legacy child must not receive the empty-session callback")
 
         // A non-empty session reaches both children.
-        let context2 = multi.screenRenderingStarted(screen: "y", sessionStarted: anchor)
+        let context2 = multi.screenRenderingStarted(screen: "y", sessionStarted: anchor, liveMetrics: LiveRenderingMetrics(.zero))
         multi.screenRenderingEnded(metrics: makeMetrics(), screen: "y", context: context2)
 
         XCTAssertEqual(live.endedContexts.count, 2)
@@ -152,16 +152,13 @@ private final class LiveRenderingStub: LiveRenderingMetricsReceiver {
     var endedContexts: [(any MeasurementHandle)?] = []
     func screenIdentifier(for viewController: UIViewController) -> String? { nil }
     func renderingMetricsReceived(metrics: RenderingMetrics, screen: String) {}
-    func screenRenderingStarted(screen: String, sessionStarted: Date) -> (any MeasurementHandle)? {
-        startedScreens.append((screen, sessionStarted))
-        return Ctx()
-    }
     func screenRenderingEnded(metrics: RenderingMetrics, screen: String, context: (any MeasurementHandle)?) {
         endedContexts.append(context)
     }
     func screenRenderingStarted(
         screen: String, sessionStarted: Date, liveMetrics: LiveRenderingMetrics
     ) -> (any MeasurementHandle)? {
-        screenRenderingStarted(screen: screen, sessionStarted: sessionStarted)
+        startedScreens.append((screen, sessionStarted))
+        return Ctx()
     }
 }

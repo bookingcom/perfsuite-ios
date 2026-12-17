@@ -123,7 +123,7 @@ final class CrashlyticsTests: BaseTests {
 
     private func launchClean(inBackground: Bool, hangsAsNonFatals: Bool = false) {
         app.launchEnvironment = env(clearStorage: true, inBackground: inBackground, hangsAsNonFatals: hangsAsNonFatals)
-        app.launch()
+        launchApp()
         // Launch returning does not imply startup metrics or Firebase's asynchronous
         // context initialization have finished on a loaded simulator.
         waitForCondition(timeout: 90) { [self] in
@@ -150,7 +150,7 @@ final class CrashlyticsTests: BaseTests {
     /// behind - in particular whether Crashlytics thinks the app crashed.
     private func relaunch(hangsAsNonFatals: Bool = false) {
         app.launchEnvironment = env(clearStorage: false, inBackground: false, hangsAsNonFatals: hangsAsNonFatals)
-        app.launch()
+        launchApp()
         waitForTimeout(3)
     }
 

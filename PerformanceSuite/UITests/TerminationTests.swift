@@ -18,7 +18,7 @@ final class TerminationTests: BaseTests {
         assertNoMessages(.watchdogTermination)
 
         app.staticTexts["Watchdog termination"].tap()
-        app.launch()
+        launchApp()
         waitForMessage { $0 == .watchdogTermination }
 
         assertHasMessages(.watchdogTermination)
@@ -36,7 +36,7 @@ final class TerminationTests: BaseTests {
 
         // app won't die by itself, relaunch the app
         app.terminate()
-        app.launch()
+        launchApp()
 
         waitForMessage { $0 == .fatalHang }
         assertNoMessages(.crash, .nonFatalHang, .watchdogTermination)
@@ -67,7 +67,7 @@ final class TerminationTests: BaseTests {
         assertNoMessages(message)
         app.staticTexts["Crash"].tap()
         waitForTimeout(1)
-        app.launch()
+        launchApp()
         waitForMessage { $0 == message }
 
         assertNoMessages(.hangStarted, .nonFatalHang, .fatalHang, noMessage)
@@ -88,7 +88,7 @@ final class TerminationTests: BaseTests {
         // Second launch: trigger startup fatal hang
         app.terminate()
         app.launchEnvironment = [inTestsKey: "1", startupFatalHangKey: "1"]
-        app.launch()
+        launchApp()
 
         // Wait for hang to be detected (hang detection takes time)
         waitForTimeout(5)
@@ -99,7 +99,7 @@ final class TerminationTests: BaseTests {
 
         // Third launch: should receive startup fatal hang callback (duringStartup=true)
         app.launchEnvironment = [inTestsKey: "1"]
-        app.launch()
+        launchApp()
 
         waitForMessage { $0 == .startupFatalHang }
         // The startup fatal hang was successfully detected and reported!

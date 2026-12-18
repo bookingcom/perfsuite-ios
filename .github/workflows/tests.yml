@@ -164,8 +164,19 @@ jobs:
           name: cobertura.xml
           path: cobertura.xml
 
-  ui-tests:
+  ui-test-shards:
+    name: UI tests (${{ matrix.suite }})
     runs-on: xcode-27
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: Crashlytics
+            selection: -only-testing:PerformanceSuite-UI-UITests/CrashlyticsTests
+            save-cache: true
+          - suite: remaining
+            selection: -skip-testing:PerformanceSuite-UI-UITests/CrashlyticsTests
+            save-cache: false
     steps:
       - name: Set Xcode version
         uses: maxim-lobanov/setup-xcode@v1
@@ -196,37 +207,50 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-xcode27.2-deriveddata-ui-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-ui-arm64-${{ hashFiles('Podfile.lock') }}
           restore-keys: |
-            ${{ runner.os }}-xcode27.2-deriveddata-ui-
+            ${{ runner.os }}-xcode27.2-deriveddata-ui-arm64-
 
       - name: Run UI Tests
         env:
           scheme: UITests
           destination: platform=iOS Simulator,name=iPhone 18 Pro,OS=27.2
           workspace: Project.xcworkspace
+          test_selection: ${{ matrix.selection }}
         timeout-minutes: 45
         run: |
           set -e
           echo "Starting UI tests with destination: $destination"
           xcrun simctl list runtimes | grep -i "^iOS" || true
-          xcodebuild test -scheme "$scheme" -workspace "$workspace" -destination "$destination" -derivedDataPath DerivedData -resultBundlePath UITestResults.xcresult ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) PERFORMANCE_TESTS'
+          xcodebuild test -scheme "$scheme" -workspace "$workspace" -destination "$destination" \
+            -derivedDataPath DerivedData -resultBundlePath UITestResults.xcresult "$test_selection" \
+            ONLY_ACTIVE_ARCH=YES ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) PERFORMANCE_TESTS'
           echo "UI tests completed successfully"
 
       - name: Save DerivedData
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache-deriveddata.outputs.cache-hit != 'true'
+        if: matrix.save-cache && github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.cache-deriveddata.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
         with:
           path: DerivedData
-          key: ${{ runner.os }}-xcode27.2-deriveddata-ui-${{ hashFiles('Podfile.lock') }}
+          key: ${{ runner.os }}-xcode27.2-deriveddata-ui-arm64-${{ hashFiles('Podfile.lock') }}
 
       - name: Upload UI Test Results
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ui-test-results
+          name: ui-test-results-${{ matrix.suite }}
           path: UITestResults.xcresult
           retention-days: 30
+
+  ui-tests:
+    runs-on: ubuntu-latest
+    needs: ui-test-shards
+    if: always()
+    steps:
+      - name: Require both UI test shards to pass
+        env:
+          UI_TEST_RESULT: ${{ needs.ui-test-shards.result }}
+        run: test "$UI_TEST_RESULT" = success
 
   coverage-report:
     runs-on: ubuntu-latest

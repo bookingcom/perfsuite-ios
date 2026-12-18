@@ -26,11 +26,6 @@ public struct Experiments {
     /// feature existed, and no measurement is opened on the caller's thread.
     public var pendingScreenTTIMeasurements: Bool
 
-    // releaseViewControllersOnMain: remove on cleanup.
-    /// Whether work on PerformanceSuite queues borrows a view controller instead of owning it, so its final
-    /// release always happens on main. Defaults to `false`.
-    public var releaseViewControllersOnMain: Bool
-
     // recordHangsWithoutSuspendingThreads: remove on cleanup.
     /// Whether Crashlytics records a started hang without suspending the other threads. With suspension,
     /// recording can deadlock on a lock held by a suspended thread and freeze the app for good.
@@ -39,11 +34,9 @@ public struct Experiments {
 
     public init(
         pendingScreenTTIMeasurements: Bool = true,
-        releaseViewControllersOnMain: Bool = false,
         recordHangsWithoutSuspendingThreads: Bool = false
     ) {
         self.pendingScreenTTIMeasurements = pendingScreenTTIMeasurements
-        self.releaseViewControllersOnMain = releaseViewControllersOnMain
         self.recordHangsWithoutSuspendingThreads = recordHangsWithoutSuspendingThreads
     }
 }

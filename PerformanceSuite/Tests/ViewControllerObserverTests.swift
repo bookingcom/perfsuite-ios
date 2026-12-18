@@ -213,11 +213,7 @@ class ViewControllerObserverTests: XCTestCase {
         nextItemBlocked.signal()
     }
 
-    func testFactoryReleasesViewControllerOnMainWithReleaseViewControllersOnMain() {
-        PerformanceMonitoring.experiments = Experiments(releaseViewControllersOnMain: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
+    func testFactoryReleasesViewControllerOnMain() {
         var observers: [MethodsRecordingObserver] = []
         let factory = ViewControllerObserverFactory<MethodsRecordingObserver, StringScreenReceiver>(metricsReceiver: StringScreenReceiver()) { _ in
             let observer = MethodsRecordingObserver()

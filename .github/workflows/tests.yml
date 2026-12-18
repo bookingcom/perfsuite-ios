@@ -168,17 +168,26 @@ jobs:
     name: UI tests (${{ matrix.suite }})
     runs-on: xcode-27
     outputs:
-      crashlytics: ${{ steps.result.outputs.crashlytics }}
+      crashlytics_background: ${{ steps.result.outputs.crashlytics_background }}
+      foreground_and_metrics: ${{ steps.result.outputs.foreground_and_metrics }}
       remaining: ${{ steps.result.outputs.remaining }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: crashlytics
-            selection: -only-testing:PerformanceSuite-UI-UITests/CrashlyticsTests
+          - suite: crashlytics_background
+            selection: -only-testing:PerformanceSuite-UI-UITests/CrashlyticsBackgroundTests
             save-cache: true
+          - suite: foreground_and_metrics
+            selection: |-
+              -only-testing:PerformanceSuite-UI-UITests/CrashlyticsForegroundTests
+              -only-testing:PerformanceSuite-UI-UITests/MetricsTests
+            save-cache: false
           - suite: remaining
-            selection: -skip-testing:PerformanceSuite-UI-UITests/CrashlyticsTests
+            selection: |-
+              -skip-testing:PerformanceSuite-UI-UITests/CrashlyticsBackgroundTests
+              -skip-testing:PerformanceSuite-UI-UITests/CrashlyticsForegroundTests
+              -skip-testing:PerformanceSuite-UI-UITests/MetricsTests
             save-cache: false
     steps:
       - name: Set Xcode version
@@ -225,8 +234,10 @@ jobs:
           set -e
           echo "Starting UI tests with destination: $destination"
           xcrun simctl list runtimes | grep -i "^iOS" || true
+          selectors=()
+          while IFS= read -r selector; do selectors+=("$selector"); done <<< "$test_selection"
           xcodebuild test -scheme "$scheme" -workspace "$workspace" -destination "$destination" \
-            -derivedDataPath DerivedData -resultBundlePath UITestResults.xcresult "$test_selection" \
+            -derivedDataPath DerivedData -resultBundlePath UITestResults.xcresult "${selectors[@]}" \
             ONLY_ACTIVE_ARCH=YES ENABLE_TESTABILITY=YES SWIFT_ACTIVE_COMPILATION_CONDITIONS='$(inherited) PERFORMANCE_TESTS'
           echo "UI tests completed successfully"
 
@@ -256,12 +267,17 @@ jobs:
     needs: ui-test-shards
     if: always()
     steps:
-      - name: Require both UI test shards to pass
+      - name: Require all UI test shards to pass
         env:
           UI_TEST_RESULT: ${{ needs.ui-test-shards.result }}
-          CRASHLYTICS_RESULT: ${{ needs.ui-test-shards.outputs.crashlytics }}
+          BACKGROUND_RESULT: ${{ needs.ui-test-shards.outputs.crashlytics_background }}
+          FOREGROUND_RESULT: ${{ needs.ui-test-shards.outputs.foreground_and_metrics }}
           REMAINING_RESULT: ${{ needs.ui-test-shards.outputs.remaining }}
-        run: test "$UI_TEST_RESULT" = success && test "$CRASHLYTICS_RESULT" = passed && test "$REMAINING_RESULT" = passed
+        run: |
+          test "$UI_TEST_RESULT" = success &&
+            test "$BACKGROUND_RESULT" = passed &&
+            test "$FOREGROUND_RESULT" = passed &&
+            test "$REMAINING_RESULT" = passed
 
   coverage-report:
     runs-on: ubuntu-latest

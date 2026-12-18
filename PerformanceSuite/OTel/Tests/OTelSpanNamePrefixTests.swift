@@ -55,7 +55,8 @@ final class OTelSpanNamePrefixTests: XCTestCase {
 
         _ = instrumenter.screenRenderingStarted(
             screen: .homescreen,
-            sessionStarted: Date(timeIntervalSince1970: 1_700_000_000)
+            sessionStarted: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(.zero)
         )
         XCTAssertEqual(provider.tracer.builders.last?.spanName, "bookingcom.screen-rendering.homescreen")
 
@@ -64,7 +65,10 @@ final class OTelSpanNamePrefixTests: XCTestCase {
             frozenFrames: 0, slowFrames: 7, freezeTime: .milliseconds(120),
             sessionDuration: .milliseconds(4_000), appStartInfo: .empty
         )
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(rendering)
+        )
         instrumenter.appRenderingMetricsReceived(metrics: rendering)
         instrumenter.appRenderingSessionEnded()
         XCTAssertEqual(provider.tracer.builders.last?.spanName, "bookingcom.app-rendering")

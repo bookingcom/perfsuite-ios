@@ -42,26 +42,14 @@ public final class DefaultAppStateListener: AppStateListener {
 
     public var didChange: () -> Void {
         get {
-            if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-                // fixFatalHangOnResignActive: variant implementation; keep on cleanup.
-                lock.lock()
-                defer { lock.unlock() }
-                return didChangeStorage
-            } else {
-                // fixFatalHangOnResignActive: base implementation; remove on cleanup.
-                return didChangeStorage
-            }
+            lock.lock()
+            defer { lock.unlock() }
+            return didChangeStorage
         }
         set {
-            if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-                // fixFatalHangOnResignActive: variant implementation; keep on cleanup.
-                lock.lock()
-                defer { lock.unlock() }
-                didChangeStorage = newValue
-            } else {
-                // fixFatalHangOnResignActive: base implementation; remove on cleanup.
-                didChangeStorage = newValue
-            }
+            lock.lock()
+            defer { lock.unlock() }
+            didChangeStorage = newValue
         }
     }
 
@@ -79,11 +67,8 @@ public final class DefaultAppStateListener: AppStateListener {
     }
 
     @objc private func appWillResignActive() {
-        if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-            // fixFatalHangOnResignActive: keep on cleanup, without the flag check.
-            if !isInBackground {
-                willChange()
-            }
+        if !isInBackground {
+            willChange()
         }
         lock.lock()
         wasInBackgroundStorage = true
@@ -96,11 +81,8 @@ public final class DefaultAppStateListener: AppStateListener {
     }
 
     @objc private func appDidBecomeActive() {
-        if PerformanceMonitoring.experiments.fixFatalHangOnResignActive {
-            // fixFatalHangOnResignActive: keep on cleanup, without the flag check.
-            if isInBackground {
-                willChange()
-            }
+        if isInBackground {
+            willChange()
         }
         self.lock.lock()
         self.isInBackgroundStorage = false

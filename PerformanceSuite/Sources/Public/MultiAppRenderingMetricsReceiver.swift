@@ -28,10 +28,6 @@ public final class MultiAppRenderingMetricsReceiver: LiveAppRenderingMetricsRece
         }
     }
 
-    public func appRenderingSessionStarted(at startedAt: Date) {
-        liveReceiver?.appRenderingSessionStarted(at: startedAt)
-    }
-
     public func appRenderingSessionEnded() {
         liveReceiver?.appRenderingSessionEnded()
     }

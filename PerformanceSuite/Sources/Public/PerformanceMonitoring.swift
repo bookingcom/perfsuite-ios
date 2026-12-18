@@ -26,11 +26,6 @@ public struct Experiments {
     /// feature existed, and no measurement is opened on the caller's thread.
     public var pendingScreenTTIMeasurements: Bool
 
-    // fixFatalHangOnResignActive: remove on cleanup.
-    /// Whether main stops waiting for `consumerQueue` when live rendering sessions end on `willResignActive`.
-    /// The wait deadlocks if a `consumerQueue` item is waiting for main. Defaults to `false`.
-    public var fixFatalHangOnResignActive: Bool
-
     // releaseViewControllersOnMain: remove on cleanup.
     /// Whether work on PerformanceSuite queues borrows a view controller instead of owning it, so its final
     /// release always happens on main. Defaults to `false`.
@@ -44,12 +39,10 @@ public struct Experiments {
 
     public init(
         pendingScreenTTIMeasurements: Bool = true,
-        fixFatalHangOnResignActive: Bool = false,
         releaseViewControllersOnMain: Bool = false,
         recordHangsWithoutSuspendingThreads: Bool = false
     ) {
         self.pendingScreenTTIMeasurements = pendingScreenTTIMeasurements
-        self.fixFatalHangOnResignActive = fixFatalHangOnResignActive
         self.releaseViewControllersOnMain = releaseViewControllersOnMain
         self.recordHangsWithoutSuspendingThreads = recordHangsWithoutSuspendingThreads
     }
@@ -60,7 +53,6 @@ public enum PerformanceMonitoring {
     private(set) static var appReporters: [AppMetricsReporter] = []
     private static let lock = NSLock()
     private static var viewControllerSubscriberEnabled = false
-    // fixFatalHangOnResignActive: public only for receivers to check the experiment; make it internal again on cleanup.
     public internal(set) static var experiments = Experiments()
 
 

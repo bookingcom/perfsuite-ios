@@ -223,7 +223,8 @@ final class OTelInstrumenterAttributeProviderTests: XCTestCase {
 
         _ = instrumenter.screenRenderingStarted(
             screen: .homescreen,
-            sessionStarted: Date(timeIntervalSince1970: 1_700_000_000)
+            sessionStarted: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(.zero)
         )
 
         XCTAssertEqual(spy.captures.count, 1)
@@ -236,7 +237,10 @@ final class OTelInstrumenterAttributeProviderTests: XCTestCase {
         let spy = AttributeProviderSpy()
         let instrumenter = makeInstrumenter(provider: provider, attributeProvider: spy.makeProvider())
 
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(renderingMetrics())
+        )
         instrumenter.appRenderingMetricsReceived(metrics: renderingMetrics())
         instrumenter.appRenderingSessionEnded()
 
@@ -299,7 +303,10 @@ final class OTelInstrumenterAttributeProviderTests: XCTestCase {
         spy.attributesToReturn = ["EXPS0": .string("a"), "EXPS1": .string("b")]
         let instrumenter = makeInstrumenter(provider: provider, attributeProvider: spy.makeProvider())
 
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(renderingMetrics())
+        )
         instrumenter.appRenderingMetricsReceived(metrics: renderingMetrics())
         instrumenter.appRenderingSessionEnded()
 
@@ -322,7 +329,10 @@ final class OTelInstrumenterAttributeProviderTests: XCTestCase {
         ]
         let instrumenter = makeInstrumenter(provider: provider, attributeProvider: spy.makeProvider())
 
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(renderingMetrics(sessionMs: 4_000))
+        )
         instrumenter.appRenderingMetricsReceived(metrics: renderingMetrics(sessionMs: 4_000))
         instrumenter.appRenderingSessionEnded()
 
@@ -348,7 +358,10 @@ final class OTelInstrumenterAttributeProviderTests: XCTestCase {
 
         let startupContext = instrumenter.startupMeasurementStarted()
         instrumenter.startupMeasurementEnded(startupData(prewarmed: false), context: startupContext)
-        instrumenter.appRenderingSessionStarted(at: Date(timeIntervalSince1970: 1_700_000_000))
+        instrumenter.appRenderingSessionStarted(
+            at: Date(timeIntervalSince1970: 1_700_000_000),
+            liveMetrics: LiveRenderingMetrics(renderingMetrics())
+        )
         instrumenter.appRenderingMetricsReceived(metrics: renderingMetrics())
         instrumenter.appRenderingSessionEnded()
         _ = instrumenter.screenTTIMeasurementStarted(screen: .homescreen)

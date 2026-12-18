@@ -259,11 +259,9 @@ class RenderingObserverTests: XCTestCase {
         )
     }
 
-    // fixFatalHangOnResignActive: base behavior; on cleanup, wait for the asynchronous end after willResignActive.
     func testWillResignActiveEndsLiveMeasurementThenDidBecomeActiveRestarts() {
         // A screen-rendering span straddles an app background (no viewWillDisappear fires). End it
-        // synchronously on willResignActive — winning the race against the backend's didEnterBackground
-        // session-end — then restart a fresh measurement on didBecomeActive while the screen is visible.
+        // after willResignActive, then restart a fresh measurement on didBecomeActive while the screen is visible.
         let metricsReceiver = LiveRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
         let observer = RenderingObserver(screen: UIViewController(), metricsReceiver: metricsReceiver, framesMeter: framesMeter)
@@ -275,16 +273,17 @@ class RenderingObserverTests: XCTestCase {
         XCTAssertEqual(metricsReceiver.startedContexts.count, 1)
         XCTAssertTrue(framesMeter.isStarted)
 
-        // Synchronous end via the live path (NOT cancel()); FramesMeter unsubscribed.
+        // Ending the measurement unsubscribes the FramesMeter.
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
-        XCTAssertEqual(metricsReceiver.endedCalls.count, 1, "willResignActive ends the live measurement synchronously")
+        drainQueuesAfterMainTurn()
+        XCTAssertEqual(metricsReceiver.endedCalls.count, 1, "willResignActive ends the live measurement after the main turn")
         XCTAssertNotNil(metricsReceiver.endedCalls.first?.context, "ended via the live context, not cancel()")
         XCTAssertEqual(metricsReceiver.startedContexts.first?.cancelCount, 0)
         XCTAssertFalse(framesMeter.isStarted, "FramesMeter unsubscribed on background")
 
         // Foreground again, screen still visible → a fresh measurement restarts.
         NotificationCenter.default.post(name: UIApplication.didBecomeActiveNotification, object: nil)
-        waitForEvents()
+        drainQueuesAfterMainTurn()
         XCTAssertEqual(metricsReceiver.startedContexts.count, 2, "didBecomeActive restarts a fresh measurement")
         XCTAssertTrue(framesMeter.isStarted, "FramesMeter re-subscribed on restart")
 
@@ -294,7 +293,6 @@ class RenderingObserverTests: XCTestCase {
         XCTAssertEqual(metricsReceiver.endedCalls.count, 2, "the restarted session ends normally on disappear")
     }
 
-    // fixFatalHangOnResignActive: base behavior; on cleanup, wait for the asynchronous end after willResignActive.
     func testWillResignActiveThenDisappearDoesNotDoubleReport() {
         // After a resign-driven end with no restart, a later real viewWillDisappear must not
         // re-report the already-ended span.
@@ -308,6 +306,7 @@ class RenderingObserverTests: XCTestCase {
         waitForEvents()
 
         NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        drainQueuesAfterMainTurn()
         XCTAssertEqual(metricsReceiver.endedCalls.count, 1)
 
         observer.beforeViewWillDisappear()
@@ -315,12 +314,7 @@ class RenderingObserverTests: XCTestCase {
         XCTAssertEqual(metricsReceiver.endedCalls.count, 1, "disappear after a resign-end must not double-report")
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testWillResignActiveDoesNotDeadlockWhenConsumerQueueWaitsForMain() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let metricsReceiver = LiveRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
         let observer = RenderingObserver(screen: UIViewController(), metricsReceiver: metricsReceiver, framesMeter: framesMeter)
@@ -335,12 +329,7 @@ class RenderingObserverTests: XCTestCase {
         XCTAssertEqual(metricsReceiver.endedCalls.count, 1, "the live measurement still ends once consumerQueue drains")
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testLiveMetricsHaveTheMeasurementMetricsSoFar() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let metricsReceiver = LiveRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
         let observer = RenderingObserver(screen: UIViewController(), metricsReceiver: metricsReceiver, framesMeter: framesMeter)
@@ -361,12 +350,7 @@ class RenderingObserverTests: XCTestCase {
             metricsReceiver.liveMetrics.first?.current.droppedFrames, 18, "the ended measurement keeps its final metrics")
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testWillChangeEndsOnResignAndRestartsOnBecomeActive() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let listener = AppStateListenerStub()
         let metricsReceiver = LiveRenderingMetricsReceiverStub()
         let framesMeter = FramesMeterStub()
@@ -395,13 +379,10 @@ class RenderingObserverTests: XCTestCase {
         XCTAssertEqual(metricsReceiver.endedCalls.count, 2)
     }
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testEndOnResignIsDeliveredAfterTheMainTurnAndBeforeTheRestart() {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
         // A real monitoring queue rather than main, to tell a delivery through it from one after the main turn.
         PerformanceMonitoring.changeQueueForTests(DispatchQueue(label: "monitoring_queue_for_tests", qos: .userInteractive))
         defer {
-            PerformanceMonitoring.experiments = Experiments()
             PerformanceMonitoring.changeQueueForTests(DispatchQueue.main)
         }
         let listener = AppStateListenerStub()
@@ -517,12 +498,6 @@ final class LiveRenderingMetricsReceiverStub: LiveRenderingMetricsReceiver {
         XCTFail("renderingMetricsReceived should not fire for a live receiver")
     }
 
-    func screenRenderingStarted(screen: UIViewController, sessionStarted: Date) -> (any MeasurementHandle)? {
-        let ctx = StubContext()
-        startedContexts.append(ctx)
-        return ctx
-    }
-
     func screenRenderingEnded(metrics: RenderingMetrics, screen: UIViewController, context: (any MeasurementHandle)?) {
         endedCalls.append(EndedCall(metrics: metrics, screen: screen, context: context))
     }
@@ -531,6 +506,8 @@ final class LiveRenderingMetricsReceiverStub: LiveRenderingMetricsReceiver {
         screen: UIViewController, sessionStarted: Date, liveMetrics: LiveRenderingMetrics
     ) -> (any MeasurementHandle)? {
         self.liveMetrics.append(liveMetrics)
-        return screenRenderingStarted(screen: screen, sessionStarted: sessionStarted)
+        let context = StubContext()
+        startedContexts.append(context)
+        return context
     }
 }

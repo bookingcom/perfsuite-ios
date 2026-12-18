@@ -57,12 +57,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
 
     // MARK: - Live-span lifecycle
 
-    // fixFatalHangOnResignActive: variant test; keep on cleanup, without the experiment setup.
     func testEndingWhileTheStartIsInTheTracerDoesNotWaitAndEndsTheSpanAtTheRequestedTime() throws {
-        PerformanceMonitoring.experiments = Experiments(fixFatalHangOnResignActive: true)
-        defer {
-            PerformanceMonitoring.experiments = Experiments()
-        }
         let provider = MockTracerProvider()
         let inStartSpan = DispatchSemaphore(value: 0)
         let finishStartSpan = DispatchSemaphore(value: 0)
@@ -104,7 +99,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         let provider = MockTracerProvider()
         let accumulator = makeAccumulator(provider: provider)
 
-        accumulator.appRenderingSessionStarted(at: pinnedNow)
+        accumulator.appRenderingSessionStarted(at: pinnedNow, liveMetrics: LiveRenderingMetrics(.zero))
 
         XCTAssertEqual(provider.tracer.builders.count, 1, "session start opens exactly one live span")
         let builder = try XCTUnwrap(provider.tracer.lastBuilder)
@@ -116,7 +111,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         XCTAssertFalse(span.ended)
 
         // Auto-termination code must survive chunk updates (applyRenderingAttributes re-applies the dict).
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics())
+        accumulator.updateSpanAttributes()
         XCTAssertEqual(span.attributes["emb.auto_termination.code"]?.stringValue, "user_abandon")
     }
 
@@ -124,14 +119,17 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         let provider = MockTracerProvider()
         let accumulator = makeAccumulator(provider: provider)
 
-        accumulator.appRenderingSessionStarted(at: pinnedNow)
+        let liveMetrics = LiveRenderingMetrics(.zero)
+        accumulator.appRenderingSessionStarted(at: pinnedNow, liveMetrics: liveMetrics)
         let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
 
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics(droppedFrames: 5, freezeMs: 100, sessionMs: 2_000))
+        liveMetrics.update(renderingMetrics(droppedFrames: 5, freezeMs: 100, sessionMs: 2_000))
+        accumulator.updateSpanAttributes()
         XCTAssertEqual(span.attributes["rendering.dropped_frames"]?.intValue, 5)
         XCTAssertEqual(span.attributes["rendering.freeze_time.ms"]?.intValue, 100)
 
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics(droppedFrames: 7, freezeMs: 200, sessionMs: 3_000))
+        liveMetrics.update(liveMetrics.current + renderingMetrics(droppedFrames: 7, freezeMs: 200, sessionMs: 3_000))
+        accumulator.updateSpanAttributes()
         XCTAssertEqual(span.attributes["rendering.dropped_frames"]?.intValue, 12, "Cumulative")
         XCTAssertEqual(span.attributes["rendering.freeze_time.ms"]?.intValue, 300)
         XCTAssertEqual(span.attributes["rendering.session_duration.ms"]?.intValue, 5_000)
@@ -146,8 +144,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         var clock = activateTime
         let accumulator = makeAccumulator(provider: provider, now: { clock })
 
-        accumulator.appRenderingSessionStarted(at: clock)
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics(droppedFrames: 4, sessionMs: 8_000))
+        accumulator.appRenderingSessionStarted(at: clock, liveMetrics: LiveRenderingMetrics(renderingMetrics(droppedFrames: 4, sessionMs: 8_000)))
 
         clock = backgroundTime
         accumulator.appRenderingSessionEnded()
@@ -167,14 +164,12 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         var clock = pinnedNow
         let accumulator = makeAccumulator(provider: provider, now: { clock })
 
-        accumulator.appRenderingSessionStarted(at: clock)
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics(droppedFrames: 3, sessionMs: 1_000))
+        accumulator.appRenderingSessionStarted(at: clock, liveMetrics: LiveRenderingMetrics(renderingMetrics(droppedFrames: 3, sessionMs: 1_000)))
         clock = clock.addingTimeInterval(10)
         accumulator.appRenderingSessionEnded()
 
         clock = clock.addingTimeInterval(60)
-        accumulator.appRenderingSessionStarted(at: clock)
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics(droppedFrames: 8, sessionMs: 4_000))
+        accumulator.appRenderingSessionStarted(at: clock, liveMetrics: LiveRenderingMetrics(renderingMetrics(droppedFrames: 8, sessionMs: 4_000)))
         clock = clock.addingTimeInterval(20)
         accumulator.appRenderingSessionEnded()
 
@@ -194,7 +189,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         var clock = pinnedNow
         let accumulator = makeAccumulator(provider: provider, now: { clock })
 
-        accumulator.appRenderingSessionStarted(at: clock)
+        accumulator.appRenderingSessionStarted(at: clock, liveMetrics: LiveRenderingMetrics(.zero))
         clock = clock.addingTimeInterval(8)
         accumulator.appRenderingSessionEnded()
 
@@ -210,9 +205,9 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         let provider = MockTracerProvider()
         let accumulator = makeAccumulator(provider: provider)
 
-        accumulator.appRenderingSessionStarted(at: pinnedNow)
-        accumulator.appRenderingSessionStarted(at: pinnedNow)
-        accumulator.appRenderingSessionStarted(at: pinnedNow)
+        accumulator.appRenderingSessionStarted(at: pinnedNow, liveMetrics: LiveRenderingMetrics(.zero))
+        accumulator.appRenderingSessionStarted(at: pinnedNow, liveMetrics: LiveRenderingMetrics(.zero))
+        accumulator.appRenderingSessionStarted(at: pinnedNow, liveMetrics: LiveRenderingMetrics(.zero))
 
         XCTAssertEqual(provider.tracer.builders.count, 1, "Only one live span open across stray starts")
     }
@@ -224,7 +219,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         accumulator.appRenderingSessionEnded()
         XCTAssertTrue(provider.tracer.builders.isEmpty)
 
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics())
+        accumulator.updateSpanAttributes()
         XCTAssertTrue(provider.tracer.builders.isEmpty)
 
         accumulator.appRenderingSessionEnded()
@@ -237,7 +232,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         let provider = MockTracerProvider()
         let accumulator = makeAccumulator(provider: provider, autoTerminationAttribute: nil)
 
-        accumulator.appRenderingSessionStarted(at: pinnedNow)
+        accumulator.appRenderingSessionStarted(at: pinnedNow, liveMetrics: LiveRenderingMetrics(.zero))
         let span = try XCTUnwrap(provider.tracer.lastBuilder?.startedSpan)
         XCTAssertNil(span.attributes["emb.auto_termination.code"])
     }
@@ -251,7 +246,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
             now: { clock }
         )
 
-        accumulator.appRenderingSessionStarted(at: clock)
+        accumulator.appRenderingSessionStarted(at: clock, liveMetrics: LiveRenderingMetrics(.zero))
         clock = clock.addingTimeInterval(5)
         accumulator.appRenderingSessionEnded()
 
@@ -264,7 +259,7 @@ final class AppRenderingSessionAccumulatorTests: XCTestCase {
         let provider = MockTracerProvider()
         let accumulator = makeAccumulator(provider: provider)
 
-        accumulator.appRenderingMetricsReceived(metrics: renderingMetrics(droppedFrames: 9))
+        accumulator.updateSpanAttributes()
         XCTAssertTrue(provider.tracer.builders.isEmpty, "No span before the first session start")
     }
 }

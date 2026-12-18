@@ -167,11 +167,14 @@ jobs:
   ui-test-shards:
     name: UI tests (${{ matrix.suite }})
     runs-on: xcode-27
+    outputs:
+      crashlytics: ${{ steps.result.outputs.crashlytics }}
+      remaining: ${{ steps.result.outputs.remaining }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - suite: Crashlytics
+          - suite: crashlytics
             selection: -only-testing:PerformanceSuite-UI-UITests/CrashlyticsTests
             save-cache: true
           - suite: remaining
@@ -242,6 +245,12 @@ jobs:
           path: UITestResults.xcresult
           retention-days: 30
 
+      - name: Record successful shard
+        id: result
+        env:
+          UI_SUITE: ${{ matrix.suite }}
+        run: printf '%s=passed\n' "$UI_SUITE" >> "$GITHUB_OUTPUT"
+
   ui-tests:
     runs-on: ubuntu-latest
     needs: ui-test-shards
@@ -250,7 +259,9 @@ jobs:
       - name: Require both UI test shards to pass
         env:
           UI_TEST_RESULT: ${{ needs.ui-test-shards.result }}
-        run: test "$UI_TEST_RESULT" = success
+          CRASHLYTICS_RESULT: ${{ needs.ui-test-shards.outputs.crashlytics }}
+          REMAINING_RESULT: ${{ needs.ui-test-shards.outputs.remaining }}
+        run: test "$UI_TEST_RESULT" = success && test "$CRASHLYTICS_RESULT" = passed && test "$REMAINING_RESULT" = passed
 
   coverage-report:
     runs-on: ubuntu-latest

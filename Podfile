@@ -6,7 +6,7 @@ install! 'cocoapods', integrate_targets: true
 target :Project
 platform :ios, deployment_target
 use_frameworks!
-pod 'PerformanceSuite', :path  => '.', :appspecs => ['PerformanceApp'], :testspecs => ['Tests', 'UITests']
+pod 'PerformanceSuite', :path  => '.', :appspecs => ['PerformanceApp', 'UnitTestHost'], :testspecs => ['Tests', 'UITests']
 pod 'SwiftLint'
 
 post_install do |installer|

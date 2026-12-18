@@ -12,22 +12,24 @@ import XCTest
 private let uiTestDefaultWaitTimeout: TimeInterval = 45
 
 class BaseTests: XCTestCase {
-    var client: UITestsInterop.Client!
+    private(set) var client: UITestsInterop.Client!
     let app = XCUIApplication()
     private var waitingTimer: Timer?
-
-    override func setUp() {
-        super.setUp()
-        // Stop the previous test's server before polling, or its retained events
-        // can leak into this test while app.launch() terminates the old process.
-        app.terminate()
-        client = UITestsInterop.Client()
-    }
 
     override func tearDown() {
         super.tearDown()
         waitingTimer?.invalidate()
-        client.reset()
+        client?.reset()
+        client = nil
+    }
+
+    func launchApp() {
+        app.launch()
+        if client == nil {
+            // launch() replaces any previous process. Start polling afterwards so the first
+            // batch belongs to this test. The app buffers messages produced during launch.
+            client = UITestsInterop.Client()
+        }
     }
 
     func waitForTimeout(_ seconds: Int) {
@@ -52,7 +54,7 @@ class BaseTests: XCTestCase {
 
     func performFirstLaunch() {
         app.launchEnvironment = [inTestsKey: "1", clearStorageKey: "1"]
-        app.launch()
+        launchApp()
         app.launchEnvironment = [inTestsKey: "1"]
     }
 

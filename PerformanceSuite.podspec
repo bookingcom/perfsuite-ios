@@ -31,14 +31,39 @@ Pod::Spec.new do |s|
   # Sample App which is also used for UI tests as a host
   s.app_spec 'PerformanceApp' do |app_spec|
     app_spec.source_files = 'PerformanceSuite/PerformanceApp/**/*.swift'
+    app_spec.info_plist = {
+      'UIApplicationSceneManifest' => {
+        'UISceneConfigurations' => {
+          'UIWindowSceneSessionRoleApplication' => [
+            { 'UISceneDelegateClassName' => 'PerformanceAppSceneDelegate' }
+          ]
+        }
+      }
+    }
     app_spec.dependency 'GCDWebServer'
     app_spec.dependency 'PerformanceSuite/Crashlytics'
+  end
+
+  # CocoaPods' generated unit test host does not provide a scene delegate.
+  s.app_spec 'UnitTestHost' do |app_spec|
+    app_spec.source_files = 'PerformanceSuite/UnitTestHost/main.swift'
+    app_spec.info_plist = {
+      'UIApplicationSceneManifest' => {
+        'UISceneConfigurations' => {
+          'UIWindowSceneSessionRoleApplication' => [
+            { 'UISceneDelegateClassName' => 'UnitTestHostSceneDelegate' }
+          ]
+        }
+      }
+    }
   end
 
   # Unit tests — OTel tests live under PerformanceSuite/OTel/Tests/ and are
   # folded into the same Tests scheme so all unit tests run as one xctest.
   s.test_spec 'Tests' do |test_spec|
     test_spec.requires_app_host = true
+    test_spec.app_host_name = 'PerformanceSuite/UnitTestHost'
+    test_spec.dependency 'PerformanceSuite/UnitTestHost'
     test_spec.source_files = 'PerformanceSuite/Tests/**/*.swift', 'PerformanceSuite/OTel/Tests/**/*.swift'
     test_spec.dependency 'PerformanceSuite/Crashlytics'
     test_spec.dependency 'PerformanceSuite/OTel'

@@ -20,7 +20,7 @@ final class StartupTests: BaseTests {
     /// `viewDidAppear`.
     func testStartupTime_BackgroundedDuringStartup_IsDropped() {
         app.launchEnvironment = [inTestsKey: "1", clearStorageKey: "1", startupBackgroundKey: "1"]
-        app.launch()
+        launchApp()
 
         // Background before startup finishes (the UI is still deferred at this point), then return.
         XCUIDevice.shared.press(.home)

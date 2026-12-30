@@ -31,4 +31,9 @@ jobs:
           fi
           echo "Jobs that no runner picked up:"
           echo "$unstarted"
+          current=$(gh api "repos/$REPO/actions/runs/$RUN_ID" --jq '"\(.status) \(.conclusion) \(.run_attempt)"')
+          if [ "$current" != "completed failure $ATTEMPT" ]; then
+            echo "The run has moved on since attempt $ATTEMPT ($current), so leave it alone."
+            exit 0
+          fi
           gh run rerun "$RUN_ID" --repo "$REPO" --failed

@@ -32,12 +32,20 @@ public struct Experiments {
     /// Defaults to `false`.
     public var recordHangsWithoutSuspendingThreads: Bool
 
+    // recordCrashlyticsHangsOnOwnQueue: remove on cleanup.
+    /// Whether Crashlytics records hang reports on its own `userInitiated` serial queue instead of
+    /// `PerformanceMonitoring.consumerQueue`. A slow recording then no longer delays the other events of
+    /// `consumerQueue`, such as the end of the hang. Defaults to `false`.
+    public var recordCrashlyticsHangsOnOwnQueue: Bool
+
     public init(
         pendingScreenTTIMeasurements: Bool = true,
-        recordHangsWithoutSuspendingThreads: Bool = false
+        recordHangsWithoutSuspendingThreads: Bool = false,
+        recordCrashlyticsHangsOnOwnQueue: Bool = false
     ) {
         self.pendingScreenTTIMeasurements = pendingScreenTTIMeasurements
         self.recordHangsWithoutSuspendingThreads = recordHangsWithoutSuspendingThreads
+        self.recordCrashlyticsHangsOnOwnQueue = recordCrashlyticsHangsOnOwnQueue
     }
 }
 

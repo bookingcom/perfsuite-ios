@@ -5,6 +5,8 @@
 //  Created by Gleb Tarasov on 07/09/2024.
 //
 
+import Foundation
+
 // In SwiftPM we have separate targets
 #if canImport(PerformanceSuiteCrashlytics)
 import PerformanceSuite
@@ -79,7 +81,13 @@ public class CrashlyticsHangsReceiverWrapper: HangsReceiver {
     let hangTypeFormatter: HangTypeFormatter
     let issueReporter: CrashlyticsIssueReporting
 
+    /// Serial queue for the Crashlytics recordings when `Experiments.recordCrashlyticsHangsOnOwnQueue` is on.
+    let recordingQueue = DispatchQueue(label: "com.perfsuite.crashlyticsHangRecording", qos: .userInitiated)
+
     private var lastHangReport: String?
+
+    /// Read once, on the first hang event, so that both recordings of a hang always run on the same queue.
+    private lazy var recordsOnOwnQueue = PerformanceMonitoring.experiments.recordCrashlyticsHangsOnOwnQueue
 
     // MARK: - HangsReceiver
 
@@ -94,11 +102,13 @@ public class CrashlyticsHangsReceiverWrapper: HangsReceiver {
 
         // if hang turned out to be a non-fatal hang,
         // we change existing report type to "non-fatal"
-        if let reportPath = lastHangReport {
-            let hangType = hangTypeFormatter(false, info.duringStartup)
-            issueReporter.changeExistingHangReport(toType: hangType,
-                                                   stackTrace: info.callStack,
-                                                   reportPath: reportPath)
+        let hangType = hangTypeFormatter(false, info.duringStartup)
+        record {
+            if let reportPath = self.lastHangReport {
+                self.issueReporter.changeExistingHangReport(toType: hangType,
+                                                            stackTrace: info.callStack,
+                                                            reportPath: reportPath)
+            }
         }
     }
 
@@ -108,7 +118,18 @@ public class CrashlyticsHangsReceiverWrapper: HangsReceiver {
         // when hang starts, we create report as "fatal hang"
         // so that if app is terminated, this report stays as fatal
         let hangType = hangTypeFormatter(true, info.duringStartup)
-        lastHangReport = issueReporter.reportHangStarted(withType: hangType,
-                                                         stackTrace: info.callStack)
+        record {
+            self.lastHangReport = self.issueReporter.reportHangStarted(withType: hangType,
+                                                                       stackTrace: info.callStack)
+        }
+    }
+
+    /// Runs a Crashlytics recording on `recordingQueue` in the experiment, otherwise in place on `consumerQueue`.
+    private func record(_ work: @escaping () -> Void) {
+        if recordsOnOwnQueue {
+            recordingQueue.async(execute: work)
+        } else {
+            work()
+        }
     }
 }

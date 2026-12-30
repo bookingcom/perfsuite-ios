@@ -56,6 +56,31 @@ class CrashlyticsHangsReceiverWrapperTests: XCTestCase {
         XCTAssertEqual(mockIssueReporter.changeExistingHangReportReportPath, "/path/to/report")
     }
 
+    func testHangReports_stayOnOwnQueue_whenExperimentsResetMidHang() {
+        PerformanceMonitoring.experiments = Experiments(recordCrashlyticsHangsOnOwnQueue: true)
+        let mockIssueReporter = MockCrashlyticsIssueReporter()
+        mockIssueReporter.reportHangStartedReturnValue = "/path/to/report"
+        let wrapper = makeWrapper(issueReporter: mockIssueReporter)
+
+        let recordingBlocked = DispatchSemaphore(value: 0)
+        wrapper.recordingQueue.async {
+            recordingBlocked.wait()
+        }
+
+        wrapper.hangStarted(info: HangInfo.with(callStack: "stack", duringStartup: false, duration: .seconds(1)))
+        PerformanceMonitoring.experiments = Experiments()
+        wrapper.nonFatalHangReceived(info: HangInfo.with(callStack: "stack2", duringStartup: false, duration: .seconds(3)))
+
+        XCTAssertFalse(mockIssueReporter.changeExistingHangReportCalled)
+
+        recordingBlocked.signal()
+        wrapper.recordingQueue.sync {}
+
+        XCTAssertEqual(mockIssueReporter.reportHangStartedQueueLabel, wrapper.recordingQueue.label)
+        XCTAssertEqual(mockIssueReporter.changeExistingHangReportQueueLabel, wrapper.recordingQueue.label)
+        XCTAssertEqual(mockIssueReporter.changeExistingHangReportReportPath, "/path/to/report")
+    }
+
     private func makeWrapper(
         hangsReceiver: HangsReceiver = MockHangsReceiver(),
         issueReporter: CrashlyticsIssueReporting

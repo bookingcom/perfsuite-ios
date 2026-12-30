@@ -86,6 +86,9 @@ public class CrashlyticsHangsReceiverWrapper: HangsReceiver {
 
     private var lastHangReport: String?
 
+    /// Read once, on the first hang event, so that both recordings of a hang always run on the same queue.
+    private lazy var recordsOnOwnQueue = PerformanceMonitoring.experiments.recordCrashlyticsHangsOnOwnQueue
+
     // MARK: - HangsReceiver
 
     public func fatalHangReceived(info: HangInfo) {
@@ -123,7 +126,7 @@ public class CrashlyticsHangsReceiverWrapper: HangsReceiver {
 
     /// Runs a Crashlytics recording on `recordingQueue` in the experiment, otherwise in place on `consumerQueue`.
     private func record(_ work: @escaping () -> Void) {
-        if PerformanceMonitoring.experiments.recordCrashlyticsHangsOnOwnQueue {
+        if recordsOnOwnQueue {
             recordingQueue.async(execute: work)
         } else {
             work()
